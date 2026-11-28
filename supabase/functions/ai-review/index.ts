@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import mammoth from "npm:mammoth@1.6.0";
+import { docxWithMathAsText } from "../_shared/omml.ts";
 import { jsPDF } from "npm:jspdf@2.5.2";
 import { aiChatCompletion, getAiGatewayConfig } from "../_shared/ai-gateway.ts";
 
@@ -105,7 +106,7 @@ async function extractDocxText(supabase: any, documentUrl: string): Promise<stri
   console.log("Document downloaded, size:", arrayBuffer.byteLength, "bytes");
 
   try {
-    const result = await mammoth.extractRawText({ arrayBuffer });
+    const result = await mammoth.extractRawText({ buffer: (await docxWithMathAsText(new Uint8Array(arrayBuffer))) as any });
     console.log("Text extracted, length:", result.value.length, "chars");
     return result.value;
   } catch (err) {
@@ -576,7 +577,7 @@ serve(async (req) => {
         const isLegacyDoc = /\.doc$/i.test(source.url as string);
         if (!isLegacyDoc) {
           try {
-            const result = await mammoth.extractRawText({ buffer: buffer as any });
+            const result = await mammoth.extractRawText({ buffer: (await docxWithMathAsText(buffer)) as any });
             text = result.value || "";
           } catch (mErr) {
             console.error(`Mammoth failed for ${source.label}:`, mErr);

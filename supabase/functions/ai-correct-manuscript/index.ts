@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aiChatCompletion, getAiGatewayConfig, type AiGatewayConfig } from "../_shared/ai-gateway.ts";
 import mammoth from "npm:mammoth@1.6.0";
+import { docxWithMathAsText } from "../_shared/omml.ts";
 import {
   Document,
   Packer,
@@ -153,7 +154,7 @@ async function extractDocxStructured(supabase: any, documentUrl: string): Promis
   const { data: fileData, error: downloadError } = await supabase.storage
     .from("documents").download(documentUrl);
   if (downloadError || !fileData) throw new Error("Failed to download document");
-  const buffer = new Uint8Array(await fileData.arrayBuffer());
+  const buffer = await docxWithMathAsText(new Uint8Array(await fileData.arrayBuffer()));
 
   const images = new Map<string, ExtractedImage>();
   const tables = new Map<string, ExtractedTable>();

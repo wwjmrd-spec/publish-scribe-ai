@@ -177,3 +177,22 @@ export function expandMathTokens(html: string, maths: { html: string }[]): strin
 export function mathTokensToText(text: string, maths: { text: string }[]): string {
   return text.replace(MATH_TOKEN_RE, (_m, i) => maths[Number(i)]?.text ?? "");
 }
+
+/** Copy of a .docx whose Word equations are replaced by their linear text (for text-only readers). */
+export async function docxWithMathAsText(buffer: Uint8Array): Promise<Uint8Array> {
+  try {
+    const { default: JSZip } = await import("npm:jszip@3.10.1");
+    const zip = await JSZip.loadAsync(buffer);
+    const doc = zip.file("word/document.xml");
+    if (!doc) return buffer;
+    const xml = await doc.async("string");
+    if (!/<m:oMath/.test(xml)) return buffer;
+    const maths: { html: string; text: string }[] = [];
+    const tokenized = tokenizeOmml(xml, maths);
+    const escXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    zip.file("word/document.xml", tokenized.replace(MATH_TOKEN_RE, (_m, i) => escXml(maths[Number(i)]?.text ?? "")));
+    return await zip.generateAsync({ type: "uint8array" });
+  } catch {
+    return buffer;
+  }
+}
