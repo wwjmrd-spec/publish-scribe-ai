@@ -4,6 +4,8 @@ import { aiChatCompletion, getAiGatewayConfig, type AiGatewayConfig } from "../_
 import { formatAcademicTitle, parseTerminology, parseTitlePolicy } from "../_shared/academicTitle.ts";
 import { findTopLevelTables, parseTableHtml, renderTableGridHtml, type TableGrid } from "../_shared/tableGrid.ts";
 import mammoth from "npm:mammoth@1.6.0";
+import JSZip from "npm:jszip@3.10.1";
+import { tokenizeOmml, expandMathTokens, mathTokensToText } from "../_shared/omml.ts";
 import { jsPDF } from "npm:jspdf@2.5.2";
 import {
   Document,
@@ -52,6 +54,7 @@ async function extractDocx(supabase: any, documentUrl: string): Promise<{
   html: string;
   rawText: string;
   images: ExtractedImage[];
+  maths: { html: string; text: string }[];
 }> {
   console.log("Downloading document:", documentUrl);
   const { data: fileData, error: downloadError } = await supabase.storage
@@ -61,7 +64,23 @@ async function extractDocx(supabase: any, documentUrl: string): Promise<{
     throw new Error("Failed to download document: " + (downloadError?.message || "no data"));
   }
   const ab = await fileData.arrayBuffer();
-  const buffer = new Uint8Array(ab);
+  let buffer = new Uint8Array(ab);
+
+  // Native Word equations (OMML) are dropped by mammoth: swap them for tokens first.
+  const maths: { html: string; text: string }[] = [];
+  try {
+    const zip = await JSZip.loadAsync(buffer);
+    const doc = zip.file("word/document.xml");
+    if (doc) {
+      const xml = await doc.async("string");
+      if (/<m:oMath/.test(xml)) {
+        zip.file("word/document.xml", tokenizeOmml(xml, maths));
+        buffer = await zip.generateAsync({ type: "uint8array" });
+      }
+    }
+  } catch (e) {
+    console.warn("OMML equation pre-processing skipped:", e instanceof Error ? e.message : e);
+  }
 
   const images: ExtractedImage[] = [];
   let imgCounter = 0;
@@ -90,8 +109,8 @@ async function extractDocx(supabase: any, documentUrl: string): Promise<{
 
   const rawTextResult = await mammoth.extractRawText({ buffer });
 
-  console.log(`Extracted ${images.length} embedded images, html length=${result.value.length}`);
-  return { html: result.value, rawText: rawTextResult.value, images };
+  console.log(`Extracted ${images.length} embedded images, ${maths.length} Word equations, html length=${result.value.length}`);
+  return { html: result.value, rawText: mathTokensToText(rawTextResult.value, maths), images, maths };
 }
 
 // =========================================================================
@@ -557,6 +576,23 @@ function sliceBodyBlocks(blocks: Block[], meta: ArticleMetadata): Block[] {
     return removeFrontMatterBlocks(filtered, meta);
   }
   return removeFrontMatterBlocks(sliced, meta);
+}
+
+/** Appendix / Nomenclature / Supplementary sections printed after the reference list. */
+const BACK_MATTER_RE = /^(appendix|appendices|annex|annexure|nomenclature|supplementary|abbreviations?|glossary|listofsymbols|symbols|notation)/;
+function extractBackMatter(blocks: Block[], meta: ArticleMetadata): Block[] {
+  const refKey = normHeading(meta.references_heading || "references");
+  const refIdx = blocks.findIndex((b) => {
+    if (!isHeadingLike(b) && b.kind !== "paragraph") return false;
+    const k = normHeading(blockText(b));
+    return k === refKey || (/^(references?|bibliography|workscited)/.test(k) && k.length < 30);
+  });
+  if (refIdx < 0) return [];
+  for (let i = refIdx + 1; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (isHeadingLike(b) && BACK_MATTER_RE.test(normHeading(blockText(b)))) return blocks.slice(i);
+  }
+  return [];
 }
 
 function removeReferenceSection(blocks: Block[], meta: ArticleMetadata): Block[] {
@@ -1212,7 +1248,7 @@ function generateDocx(meta: ArticleMetadata, body: Block[], images: Map<string, 
 //    We render the SAME structured blocks so the editor reflects download.
 // =========================================================================
 
-function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<string, ExtractedImage>): string {
+function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<string, ExtractedImage>, backMatter: Block[] = []): string {
   const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const currentMonth = monthNames[new Date().getMonth()];
   const yr = meta.header.year || String(new Date().getFullYear());
@@ -1237,7 +1273,7 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
 
   const renderTable = (grid: TableGrid) => renderTableGridHtml(grid, "ww-data-table");
 
-  const bodyHtml = body.map(b => {
+  const renderBlock = (b: Block) => {
     if (b.kind === "heading") return `<h${b.level}>${esc(b.text)}</h${b.level}>`;
     if (b.kind === "paragraph") return `<p>${safeInlineHtml(b.html)}</p>`;
     if (b.kind === "image") return renderImage(b.id, b.caption);
@@ -1247,7 +1283,9 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
       return `<${tag}>${b.items.map(i => `<li>${esc(i)}</li>`).join("")}</${tag}>`;
     }
     return "";
-  }).join("");
+  };
+  const bodyHtml = body.map(renderBlock).join("");
+  const backHtml = backMatter.map(renderBlock).join("");
 
   const allReferences = meta.references || [];
   const refsHtml = allReferences.length
@@ -1361,7 +1399,7 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
     </div>
 
   </section>
-  <section class="ww-body-page" data-flow-root="true"><div class="ww-body-flow">${bodyHtml}${refsHtml}</div></section>
+  <section class="ww-body-page" data-flow-root="true"><div class="ww-body-flow">${bodyHtml}${refsHtml}${backHtml}</div></section>
 </div>`;
 }
 // =========================================================================
@@ -1580,7 +1618,12 @@ serve(async (req) => {
         const imageMap = new Map<string, ExtractedImage>();
         for (const img of extracted.images) imageMap.set(img.id, img);
 
-        const htmlContent = expandEquationTokens(generateEditorHtml(meta, body, imageMap), imageMap);
+        const backMatter = extractBackMatter(allBlocks, meta);
+        if (backMatter.length) console.log(`Keeping ${backMatter.length} appendix/back-matter blocks after references`);
+        const htmlContent = expandMathTokens(
+          expandEquationTokens(generateEditorHtml(meta, body, imageMap, backMatter), imageMap),
+          extracted.maths,
+        );
 
         const refSafe = (article.reference_number || "article").replace(/[^a-zA-Z0-9_-]/g, "_");
         const ts = Date.now();
@@ -1597,8 +1640,15 @@ serve(async (req) => {
         let savedDocxName: string | null = null;
 
         if (!HEAVY_ARTICLE) {
+          // Server PDF/DOCX are plain-text renderers: show equations as linear text.
+          const plainEq = (t: string) => mathTokensToText(t, extracted.maths).replace(EQ_TOKEN_RE, "");
+          const serverBody: Block[] = body.map((b) =>
+            b.kind === "paragraph" ? { ...b, html: plainEq(b.html), text: plainEq(b.text) }
+            : b.kind === "heading" ? { ...b, text: plainEq(b.text) }
+            : b.kind === "list" ? { ...b, items: b.items.map(plainEq) }
+            : b);
           try {
-            const pdfBuffer = generatePdf(meta, body, imageMap);
+            const pdfBuffer = generatePdf(meta, serverBody, imageMap);
             const { error: pdfErr } = await supabase.storage
               .from("formatted-articles")
               .upload(pdfName, new Blob([pdfBuffer], { type: "application/pdf" }), {
@@ -1612,7 +1662,7 @@ serve(async (req) => {
           }
 
           try {
-            const docxBuffer = await generateDocx(meta, body, imageMap);
+            const docxBuffer = await generateDocx(meta, serverBody, imageMap);
             const { error: docxErr } = await supabase.storage
               .from("formatted-articles")
               .upload(docxName, new Blob([docxBuffer], {
