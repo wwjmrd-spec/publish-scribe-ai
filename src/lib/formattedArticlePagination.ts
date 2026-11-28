@@ -1,3 +1,5 @@
+import { convertMetafileImages } from './metafileImages';
+
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
 const PAGE_PADDING_MM = 15;
@@ -117,31 +119,58 @@ function cloneContentRoot(source: ParentNode): HTMLElement {
   return wrapper;
 }
 
-function removeDuplicateFrontMatter(root: HTMLElement, firstPage: HTMLElement | null) {
+const FRONT_KEYS = ['abstract', 'keyword', 'keywords'];
+const FRONT_MARKER_RE = /^(abstract|keywords?|key\s*words?)\s*[:\-\u2013\u2014.]/i;
+
+/** Heading tag, or a short paragraph whose text is entirely bold (manuscripts often style headings that way). */
+export function isHeadingLikeElement(el: Element): boolean {
+  if (/^h[1-6]$/i.test(el.tagName)) return true;
+  if (el.tagName.toLowerCase() !== 'p') return false;
+  const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (!text || text.length > 90) return false;
+  const bold = Array.from(el.querySelectorAll('strong, b')).map((n) => n.textContent || '').join('').replace(/\s+/g, '');
+  return bold.length > 0 && bold === text.replace(/\s+/g, '');
+}
+
+/**
+ * Remove title / author names / affiliations / abstract / keywords that the
+ * manuscript body repeats — they belong only on the first page.
+ */
+export function removeDuplicateFrontMatter(root: HTMLElement, firstPage: HTMLElement | null) {
   if (!firstPage) return;
 
   const title = norm(firstPage.querySelector('h1')?.textContent || '');
-  const children = Array.from(root.children) as HTMLElement[];
+  const isMarker = (el: Element) => {
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    return (isHeadingLikeElement(el) && FRONT_KEYS.includes(norm(text))) || FRONT_MARKER_RE.test(text);
+  };
+
+  let children = Array.from(root.children) as HTMLElement[];
+  let lastMarker = -1;
+  for (let i = 0; i < Math.min(children.length, 40); i++) if (isMarker(children[i])) lastMarker = i;
+  if (lastMarker >= 0) {
+    let j = lastMarker + 1;
+    while (j < children.length && !isHeadingLikeElement(children[j]) && !isMarker(children[j])) j++;
+    for (let i = 0; i < j; i++) children[i].remove();
+    children = children.slice(j);
+  }
 
   for (let i = 0; i < children.length; i++) {
     const el = children[i];
-    const tag = el.tagName.toLowerCase();
+    if (!el.isConnected && !root.contains(el)) continue;
     const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
     const key = norm(text);
 
-    if (title && i < 6 && /^h[1-3]$/.test(tag) && key === title) {
+    if (title && i < 6 && isHeadingLikeElement(el) && key === title) {
       el.remove();
       continue;
     }
 
-    if (/^(abstract|keywords?|key\s*words?)[:\s-]/i.test(text) || ['abstract', 'keyword', 'keywords'].includes(key)) {
+    if (FRONT_MARKER_RE.test(text) || (isHeadingLikeElement(el) && FRONT_KEYS.includes(key))) {
       el.remove();
-      let next = children[i + 1];
-      while (next && !/^h[1-6]$/i.test(next.tagName)) {
-        const after = children[children.indexOf(next) + 1];
-        next.remove();
-        next = after;
-      }
+      let k = i + 1;
+      while (k < children.length && !isHeadingLikeElement(children[k])) { children[k].remove(); k++; }
+      i = k - 1;
     }
   }
 }
@@ -458,6 +487,7 @@ export async function buildPagedFormattedArticleHtml(
   const template = document.createElement('template');
   template.innerHTML = html;
   absolutizeImages(template.content);
+  await convertMetafileImages(template.content);
 
   const existingPages = template.content.querySelectorAll('.formatted-a4-page');
   const firstPage = template.content.querySelector('[data-a4-page="first"], .ww-first-page, [data-formatted-page="first"]') as HTMLElement | null;

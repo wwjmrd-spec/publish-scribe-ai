@@ -32,6 +32,7 @@ import { downloadFormattedAsPdf, downloadFormattedAsDocx, buildFormattedPdfBlob 
 import { resolveEdgeFunctionError } from '@/lib/edgeFunctionError';
 import { saveFormattedArticle } from '@/lib/saveFormattedArticle';
 import { UpdateAuthorDetailsDialog, type AuthorDetail } from '@/components/admin/UpdateAuthorDetailsDialog';
+import { convertMetafileImages } from '@/lib/metafileImages';
 
 
 interface ArticleContentEditorProps {
@@ -393,6 +394,7 @@ export function ArticleContentEditor({
       doc.open();
       doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${EDITOR_STYLES}</style></head><body contenteditable="true">${DOMPurify.sanitize(initialContent, { ADD_TAGS: ['math', 'semantics', 'annotation'], ADD_ATTR: ['contenteditable', 'data-latex', 'data-orcid', 'data-author-index', 'data-page'] })}</body></html>`);
       doc.close();
+      void convertMetafileImages(doc.body);
 
       doc.body.addEventListener('click', (e) => {
         const target = e.target as HTMLElement;

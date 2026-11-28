@@ -455,33 +455,66 @@ function blockText(b: Block): string {
   return b.caption || "";
 }
 
+function isHeadingLike(b: Block): boolean {
+  if (b.kind === "heading") return true;
+  if (b.kind !== "paragraph") return false;
+  const text = b.text.replace(/\s+/g, " ").trim();
+  if (!text || text.length > 90) return false;
+  const inner = b.html.replace(/<br>/gi, "").trim();
+  if (!/<(strong|b)>/i.test(inner)) return false;
+  return inner.replace(/<(strong|b)>[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, "").trim() === "";
+}
+
 function removeFrontMatterBlocks(blocks: Block[], meta: ArticleMetadata): Block[] {
   const titleKey = normHeading(meta.title || "");
   const frontMatterKeys = new Set(["abstract", "keyword", "keywords"]);
-  const cleaned: Block[] = [];
-  let skipUntilHeading = false;
-
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
+  const isMarker = (b: Block) => {
     const text = blockText(b).replace(/\s+/g, " ").trim();
-    const key = normHeading(text);
-
-    if (skipUntilHeading) {
-      if (b.kind !== "heading") continue;
-      skipUntilHeading = false;
-    }
-
-    if (titleKey && i < 8 && key === titleKey) continue;
-    if (b.kind === "heading" && frontMatterKeys.has(key)) {
-      skipUntilHeading = true;
-      continue;
-    }
-    if (/^(abstract|keywords?|key\s*words?)\s*[:\-]/i.test(text)) continue;
-
-    cleaned.push(b);
+    return (isHeadingLike(b) && frontMatterKeys.has(normHeading(text))) || /^(abstract|keywords?|key\s*words?)\s*[:\-\u2013\u2014.]/i.test(text);
+  };
+  // Title, author names, affiliations and e-mails printed above the Abstract
+  // already appear on the first page — drop everything up to the last
+  // front-matter marker found near the start of the manuscript.
+  let lastMarker = -1;
+  for (let i = 0; i < Math.min(blocks.length, 40); i++) if (isMarker(blocks[i])) lastMarker = i;
+  let work = blocks;
+  if (lastMarker >= 0) {
+    let j = lastMarker + 1;
+    while (j < work.length && !isHeadingLike(work[j]) && !isMarker(work[j])) j++;
+    work = work.slice(j);
   }
 
+  const cleaned: Block[] = [];
+  let skipUntilHeading = false;
+  for (let i = 0; i < work.length; i++) {
+    const b = work[i];
+    const text = blockText(b).replace(/\s+/g, " ").trim();
+    const key = normHeading(text);
+    if (skipUntilHeading) {
+      if (!isHeadingLike(b)) continue;
+      skipUntilHeading = false;
+    }
+    if (titleKey && i < 8 && key === titleKey) continue;
+    if (isHeadingLike(b) && frontMatterKeys.has(key)) { skipUntilHeading = true; continue; }
+    if (/^(abstract|keywords?|key\s*words?)\s*[:\-]/i.test(text)) continue;
+    cleaned.push(b);
+  }
   return cleaned;
+}
+
+/** Word equations (EMF/WMF OLE pictures) stay inline as tokens so they keep their place in sentences and table cells. */
+const EQ_TOKEN_RE = /\[\[WWEQ:(IMG_\d+)\]\]/g;
+function tokenizeEquationImages(html: string, images: ExtractedImage[]): string {
+  const eq = new Set(images.filter((i) => /emf|wmf/i.test(i.mime)).map((i) => i.id));
+  if (!eq.size) return html;
+  return html.replace(/<img[^>]*src=["']placeholder:\/\/(IMG_\d+)["'][^>]*>/gi, (m, id) => (eq.has(id) ? `[[WWEQ:${id}]]` : m));
+}
+function expandEquationTokens(html: string, images: Map<string, ExtractedImage>): string {
+  return html.replace(EQ_TOKEN_RE, (_m, id) => {
+    const img = images.get(id);
+    if (!img) return "";
+    return `<img class="ww-equation-img" src="data:${img.mime};base64,${bytesToBase64(img.data)}" alt="equation" style="display:inline-block;vertical-align:middle;max-width:100%;" />`;
+  });
 }
 
 function sliceBodyBlocks(blocks: Block[], meta: ArticleMetadata): Block[] {
@@ -1445,7 +1478,7 @@ serve(async (req) => {
         }
 
         // 2. Parse blocks
-        const allBlocks = parseHtmlToBlocks(extracted.html);
+        const allBlocks = parseHtmlToBlocks(tokenizeEquationImages(extracted.html, extracted.images));
         console.log(`Parsed ${allBlocks.length} blocks from DOCX html`);
 
         // 3. AI metadata
@@ -1547,7 +1580,7 @@ serve(async (req) => {
         const imageMap = new Map<string, ExtractedImage>();
         for (const img of extracted.images) imageMap.set(img.id, img);
 
-        const htmlContent = generateEditorHtml(meta, body, imageMap);
+        const htmlContent = expandEquationTokens(generateEditorHtml(meta, body, imageMap), imageMap);
 
         const refSafe = (article.reference_number || "article").replace(/[^a-zA-Z0-9_-]/g, "_");
         const ts = Date.now();
