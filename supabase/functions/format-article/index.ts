@@ -522,9 +522,28 @@ function removeFrontMatterBlocks(blocks: Block[], meta: ArticleMetadata): Block[
 }
 
 /** Word equations (EMF/WMF OLE pictures) stay inline as tokens so they keep their place in sentences and table cells. */
+/** Metafile physical size in mm (EMF frame / WMF placeable header), or null. */
+function metafileSizeMm(b: Uint8Array): { w: number; h: number } | null {
+  if (b.length < 40) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (dv.getUint32(0, true) === 1 && dv.getUint32(40, true) === 0x464d4520) {
+    return { w: (dv.getInt32(32, true) - dv.getInt32(24, true)) / 100, h: (dv.getInt32(36, true) - dv.getInt32(28, true)) / 100 };
+  }
+  if (dv.getUint32(0, true) === 0x9ac6cdd7) {
+    const inch = dv.getUint16(14, true) || 1440;
+    return { w: ((dv.getInt16(10, true) - dv.getInt16(6, true)) / inch) * 25.4, h: ((dv.getInt16(12, true) - dv.getInt16(8, true)) / inch) * 25.4 };
+  }
+  return null;
+}
+/** Large metafiles are charts/diagrams (figures), not equations. */
+function isLargeMetafile(b: Uint8Array): boolean {
+  const s = metafileSizeMm(b);
+  return !!s && (Math.abs(s.h) > 40 || (Math.abs(s.w) > 120 && Math.abs(s.h) > 25));
+}
+
 const EQ_TOKEN_RE = /\[\[WWEQ:(IMG_\d+)\]\]/g;
 function tokenizeEquationImages(html: string, images: ExtractedImage[]): string {
-  const eq = new Set(images.filter((i) => /emf|wmf/i.test(i.mime)).map((i) => i.id));
+  const eq = new Set(images.filter((i) => /emf|wmf/i.test(i.mime) && !isLargeMetafile(i.data)).map((i) => i.id));
   if (!eq.size) return html;
   return html.replace(/<img[^>]*src=["']placeholder:\/\/(IMG_\d+)["'][^>]*>/gi, (m, id) => (eq.has(id) ? `[[WWEQ:${id}]]` : m));
 }

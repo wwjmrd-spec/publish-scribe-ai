@@ -94,12 +94,20 @@ export async function convertMetafileImages(root: ParentNode | null | undefined)
     const res = await convertOne(img.getAttribute('src') || '');
     if (!res) continue;
     img.setAttribute('src', res.src);
+    // Charts/diagrams saved as metafiles sit in a figure: keep them as figures.
+    const isFigure = !!img.closest('figure, .ww-figure') && !img.classList.contains('ww-equation-img');
+    if (isFigure) {
+      img.style.maxWidth = '100%';
+      img.style.height = 'auto';
+      converted++;
+      continue;
+    }
     img.classList.add('ww-equation-img');
     if (!img.getAttribute('width') && !img.style.width) {
       img.style.width = `${Math.round(res.w)}px`;
       img.style.height = 'auto';
     }
-    if (!img.getAttribute('alt') || /^IMG_|figure/i.test(img.getAttribute('alt') || '')) img.setAttribute('alt', 'equation');
+    if (!img.getAttribute('alt') || /^IMG_/i.test(img.getAttribute('alt') || '')) img.setAttribute('alt', 'equation');
     converted++;
   }
   return converted;
