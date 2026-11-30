@@ -14,6 +14,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Send, Bell, Users, CheckCircle, AlertCircle, Mail, MessageSquare, Search, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { MANUAL_ADMIN_STATUSES } from '@/lib/articleStatus';
+import { fetchNotificationAudience, uniqueEmailTargets } from '@/lib/notificationAudience';
+import { BroadcastDeliveryPanel } from '@/components/admin/BroadcastDeliveryPanel';
+import { buildBroadcastEmail, safeEmailUrl } from '../../../supabase/functions/_shared/glassEmail';
 
 type Audience =
   | 'all'
@@ -43,7 +46,10 @@ export default function AdminNotifications() {
   const [sendMethod, setSendMethod] = useState<SendMethod>('notification_only');
   const [emailProviderOverride, setEmailProviderOverride] = useState<string>('default');
   const [fromEmail, setFromEmail] = useState<string>('');
-  const [includeCoAuthors, setIncludeCoAuthors] = useState(false);
+  const [includeCoAuthors, setIncludeCoAuthors] = useState(true);
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [extraEmails, setExtraEmails] = useState<string>('');
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleAt, setScheduleAt] = useState<string>(''); // datetime-local value
@@ -73,36 +79,12 @@ export default function AdminNotifications() {
     navigate(location.pathname, { replace: true, state: {} });
   }, [location, navigate]);
 
-  // Fetch all author profiles + supporting data
-  const { data: authorsData, isLoading: loadingAuthors } = useQuery({
+  const { data: authorsData, isLoading: loadingAuthors, error: audienceError } = useQuery({
     queryKey: ['admin-notif-authors'],
-    queryFn: async () => {
-      const { data: roles } = await supabase
-        .from('user_roles')
-        .select('user_id, role');
-      const authorIds = new Set(
-        (roles || []).filter((r) => r.role === 'author').map((r) => r.user_id)
-      );
-      if (authorIds.size === 0) return { profiles: [], subs: [], articles: [] };
-
-      // Fetch without .in() filters — the ID list is too long for the URL.
-      // Filter client-side against the author set instead.
-      const [{ data: profilesAll }, { data: subsAll }, { data: articlesAll }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, email, created_at, is_indian, country').limit(10000),
-        supabase
-          .from('user_subscriptions')
-          .select('user_id, plan_type, is_active, expires_at')
-          .eq('is_active', true)
-          .limit(10000),
-        supabase.from('articles').select('author_id, created_at, status').limit(20000),
-      ]);
-
-      const profiles = (profilesAll || []).filter((p) => authorIds.has(p.id));
-      const subs = (subsAll || []).filter((s) => authorIds.has(s.user_id));
-      const articles = (articlesAll || []).filter((a) => authorIds.has(a.author_id));
-
-      return { profiles, subs, articles };
-    },
+    queryFn: fetchNotificationAudience,
+    refetchInterval: 15000,
+    refetchOnWindowFocus: 'always',
+    staleTime: 0,
   });
 
   const targetIds = useMemo(() => {
@@ -177,31 +159,32 @@ export default function AdminNotifications() {
       }));
   }, [authorsData, targetIds]);
 
-  // Fetch co-author emails for the selected target authors (only when needed).
   const coAuthorsEnabled = sendMethod === 'notification_and_email' && includeCoAuthors && targetIds.length > 0;
-  const { data: coAuthorEmails } = useQuery({
-    queryKey: ['admin-notif-coauthors', targetIds.sort().join(',')],
-    enabled: coAuthorsEnabled,
-    queryFn: async () => {
-      const { data: articles } = await supabase.from('articles').select('id, author_id').limit(20000);
-      const idSet = new Set(targetIds);
-      const articleIds = (articles || []).filter((a: any) => idSet.has(a.author_id)).map((a: any) => a.id);
-      if (articleIds.length === 0) return [] as Array<{ email: string; name: string | null }>;
-      // co_authors table has RLS scoped to article author/admin — as an admin, this returns all rows.
-      const { data: cas } = await supabase.from('co_authors').select('email, name').in('article_id', articleIds).limit(20000);
-      const recipientEmails = new Set(
-        targetRecipients.map((r) => (r.email || '').trim().toLowerCase()).filter(Boolean),
-      );
-      const map = new Map<string, { email: string; name: string | null }>();
-      for (const ca of cas || []) {
-        const e = (ca.email || '').trim().toLowerCase();
-        if (!e || !/.+@.+\..+/.test(e)) continue;
-        if (recipientEmails.has(e)) continue;
-        if (!map.has(e)) map.set(e, { email: ca.email, name: ca.name || null });
-      }
-      return Array.from(map.values());
-    },
-  });
+  const coAuthorEmails = useMemo(() => {
+    if (!authorsData || !coAuthorsEnabled) return [];
+    const selectedIds = new Set(targetIds);
+    const articleIds = new Set(authorsData.articles.filter(a=>selectedIds.has(a.author_id)).map(a=>a.id));
+    const primaryEmails = new Set(targetRecipients.map(r=>r.email.trim().toLowerCase()));
+    return uniqueEmailTargets(authorsData.coauthors.filter(c=>articleIds.has(c.article_id)))
+      .filter(c=>!primaryEmails.has(c.email));
+  }, [authorsData, coAuthorsEnabled, targetIds, targetRecipients]);
+
+  const uploadBanner = async (file: File | undefined) => {
+    if (!file) return;
+    if (!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type) || file.size > 5*1024*1024) {
+      toast({ title: 'Choose a PNG, JPEG, WebP or GIF under 5 MB', variant: 'destructive' }); return;
+    }
+    setUploadingBanner(true);
+    try {
+      const extension = { 'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif' }[file.type];
+      const path = `banners/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage.from('email-assets').upload(path,file,{contentType:file.type});
+      if (error) throw error;
+      const { data } = supabase.storage.from('email-assets').getPublicUrl(path);
+      setBannerUrl(data.publicUrl);
+    } catch(error) { toast({title:'Banner upload failed',description:error instanceof Error?error.message:'Please try again',variant:'destructive'}); }
+    finally { setUploadingBanner(false); }
+  };
 
   const extraEmailList = useMemo(() => {
     if (sendMethod !== 'notification_and_email') return [] as string[];
@@ -211,6 +194,10 @@ export default function AdminNotifications() {
       .filter((s) => /.+@.+\..+/.test(s));
   }, [extraEmails, sendMethod]);
 
+
+  const emailAudienceTotal = uniqueEmailTargets([
+    ...targetRecipients, ...(coAuthorsEnabled ? coAuthorEmails : []), ...extraEmailList.map(email=>({email})),
+  ]).length;
 
   const handleSendNotification = async () => {
     if (!title.trim() || !message.trim()) {
@@ -222,6 +209,9 @@ export default function AdminNotifications() {
       return;
     }
 
+    if (bannerUrl && !safeEmailUrl(bannerUrl, true)) {
+      toast({title:'Banner must use a secure HTTPS image URL',variant:'destructive'}); return;
+    }
     setSending(true);
     setResult(null);
 
@@ -274,6 +264,7 @@ export default function AdminNotifications() {
           notification_type: type,
           link: link.trim() || null,
           recipients,
+          broadcast_options: { banner_url: bannerUrl || null, include_coauthors: includeCoAuthors, extra_emails: extraEmailList, article_status_context: audience === 'article_status' ? articleStatus : undefined },
           send_email: sendMethod === 'notification_and_email',
           email_provider_override:
             sendMethod === 'notification_and_email' && emailProviderOverride !== 'default'
@@ -319,6 +310,7 @@ export default function AdminNotifications() {
             type,
             link: link.trim() || null,
             recipients,
+            banner_url: bannerUrl || null,
             article_status_context: audience === 'article_status' ? articleStatus : undefined,
             send_email: sendMethod === 'notification_and_email',
             email_provider_override:
@@ -342,21 +334,16 @@ export default function AdminNotifications() {
         throw new Error(data.error || 'Failed to send broadcast');
       }
 
-      setResult({
-        notifications: data.notifications_sent || 0,
-        emailsSent: data.emails_sent || 0,
-        emailsFailed: data.emails_failed || 0,
-        results: Array.isArray(data.results) ? data.results : [],
-      });
-
+      setActiveRunId(data.run_id || null);
+      setResult(null);
       setTitle('');
       setMessage('');
       setLink('');
       setType('info');
 
       toast({
-        title: 'Broadcast sent!',
-        description: `Sent ${data.notifications_sent} notification${data.notifications_sent > 1 ? 's' : ''}${data.emails_sent > 0 ? ` and ${data.emails_sent} email${data.emails_sent > 1 ? 's' : ''}` : ''}.`,
+        title: 'Broadcast queued',
+        description: `${data.notifications_sent} notifications created. ${data.email_total || 0} emails queued; follow delivery progress below.`,
       });
 
     } catch (err: any) {
@@ -374,21 +361,31 @@ export default function AdminNotifications() {
   const { data: recentBroadcasts } = useQuery({
     queryKey: ['admin-recent-broadcasts'],
     queryFn: async () => {
-      const { data } = await supabase
-        .from('notifications')
-        .select('title, message, type, created_at')
-        .order('created_at', { ascending: false })
-        .limit(50);
-      if (!data) return [];
-      const groups: Record<string, { title: string; message: string; type: string; created_at: string; count: number }> = {};
-      for (const n of data) {
-        const key = `${n.title}|${n.message}|${n.created_at.slice(0, 16)}`;
-        if (!groups[key]) groups[key] = { ...n, count: 1 };
-        else groups[key].count++;
-      }
-      return Object.values(groups).slice(0, 10);
+      const { data, error } = await supabase.from('broadcast_runs')
+        .select('id,title,options,created_at,notifications_sent,email_total,status')
+        .order('created_at',{ascending:false}).limit(10);
+      if(error)throw error;
+      return (data || []).map(run=>{
+        const options=run.options as {message?:string;type?:string;link?:string;banner_url?:string};
+        return {...run,message:options.message || '',type:options.type || 'info',link:options.link || '',banner:options.banner_url || '',count:run.notifications_sent};
+      });
     },
+    refetchInterval:5000,
   });
+
+  const sendTestToMe = async () => {
+    if (!title.trim() || !message.trim()) {toast({title:'Add a title and message before sending a test',variant:'destructive'});return;}
+    setSending(true);
+    try {
+      const {data:{user}}=await supabase.auth.getUser();
+      if (!user) throw new Error('Please sign in again');
+      const {data,error}=await supabase.functions.invoke('send-broadcast',{body:{title:`[Test] ${title.trim()}`,message:message.trim(),type,link:link.trim()||null,banner_url:bannerUrl||null,recipients:[{user_id:user.id}],send_email:true,email_provider_override:emailProviderOverride==='default'?undefined:emailProviderOverride,email_from:fromEmail.trim()||undefined}});
+      if(error||data?.error)throw error||new Error(data.error);
+      setActiveRunId(data.run_id);
+      toast({title:'Test queued to your account only',description:'Check the delivery result below and your inbox.'});
+    }catch(error){toast({title:'Test could not be queued',description:error instanceof Error?error.message:'Please try again',variant:'destructive'});}
+    finally{setSending(false);}
+  };
 
   const showWindow = audience === 'new_signups' || audience === 'new_submitters';
 
@@ -513,7 +510,7 @@ export default function AdminNotifications() {
                       );
                     }
                     return matches.map((p) => (
-                      <button
+                      <Button
                         key={p.id}
                         type="button"
                         onClick={() => {
@@ -525,7 +522,7 @@ export default function AdminNotifications() {
                         <div className="font-medium">{p.full_name || '(no name)'}</div>
                         <div className="text-xs text-muted-foreground">{p.email}</div>
                         <div className="text-[10px] text-muted-foreground/70 font-mono">{p.id}</div>
-                      </button>
+                      </Button>
                     ));
                   })()}
                 </div>
@@ -544,7 +541,7 @@ export default function AdminNotifications() {
                         <span className="truncate max-w-[180px]">
                           {p?.full_name || p?.email || id}
                         </span>
-                        <button
+                        <Button
                           type="button"
                           onClick={() =>
                             setSpecificUserIds((prev) => prev.filter((x) => x !== id))
@@ -553,7 +550,7 @@ export default function AdminNotifications() {
                           aria-label="Remove"
                         >
                           <X className="w-3 h-3" />
-                        </button>
+                        </Button>
                       </span>
                     );
                   })}
@@ -598,14 +595,14 @@ export default function AdminNotifications() {
                   '{{article_status}}',
                   '{{page_count}}',
                 ].map((tag) => (
-                  <button
+                  <Button
                     key={tag}
                     type="button"
                     onClick={() => setMessage((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${tag}`)}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 font-mono"
                   >
                     {tag}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -642,11 +639,11 @@ export default function AdminNotifications() {
 
           <div className="space-y-2">
             <Label>Delivery Method</Label>
-            <div className="flex gap-2">
-              <button
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button
                 type="button"
                 onClick={() => setSendMethod('notification_only')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md border transition-all text-sm ${
+                className={`min-w-0 h-auto whitespace-normal flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md border transition-all text-sm ${
                   sendMethod === 'notification_only'
                     ? 'bg-primary/15 border-primary text-primary font-medium'
                     : 'bg-muted/50 border-border text-muted-foreground hover:bg-muted'
@@ -654,11 +651,11 @@ export default function AdminNotifications() {
               >
                 <MessageSquare className="w-4 h-4" />
                 Notification only
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => setSendMethod('notification_and_email')}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md border transition-all text-sm ${
+                className={`min-w-0 h-auto whitespace-normal flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md border transition-all text-sm ${
                   sendMethod === 'notification_and_email'
                     ? 'bg-primary/15 border-primary text-primary font-medium'
                     : 'bg-muted/50 border-border text-muted-foreground hover:bg-muted'
@@ -666,12 +663,19 @@ export default function AdminNotifications() {
               >
                 <Mail className="w-4 h-4" />
                 Notification + Email
-              </button>
+              </Button>
             </div>
           </div>
 
           {sendMethod === 'notification_and_email' && (
             <div className="space-y-2">
+              <div className="space-y-2 mb-4">
+                <Label htmlFor="banner-upload">Image banner (optional)</Label>
+                <Input id="banner-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploadingBanner || sending} onChange={e=>void uploadBanner(e.target.files?.[0])}/>
+                <Input aria-label="Banner image URL" placeholder="https://…" value={bannerUrl} onChange={e=>setBannerUrl(e.target.value)}/>
+                {uploadingBanner && <p className="text-xs text-muted-foreground">Uploading banner…</p>}
+                {bannerUrl && <Button variant="ghost" size="sm" onClick={()=>setBannerUrl('')}><X className="w-4 h-4 mr-2"/>Remove banner</Button>}
+              </div>
               <Label>Send via email server</Label>
               <Select value={emailProviderOverride} onValueChange={setEmailProviderOverride}>
                 <SelectTrigger className="bg-muted/50">
@@ -739,7 +743,7 @@ export default function AdminNotifications() {
           <div className="space-y-2 pt-2 border-t border-border/40">
             <div className="flex items-center justify-between">
               <Label>Schedule for later</Label>
-              <button
+              <Button
                 type="button"
                 onClick={() => setScheduleEnabled((v) => !v)}
                 className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
@@ -749,7 +753,7 @@ export default function AdminNotifications() {
                 }`}
               >
                 {scheduleEnabled ? 'Scheduled' : 'Send immediately'}
-              </button>
+              </Button>
             </div>
             {scheduleEnabled && (
               <>
@@ -778,13 +782,13 @@ export default function AdminNotifications() {
                     {targetIds.length} author{targetIds.length === 1 ? '' : 's'}
                     {coAuthorsEnabled && coAuthorEmails ? ` + ${coAuthorEmails.length} co-author${coAuthorEmails.length === 1 ? '' : 's'}` : ''}
                     {extraEmailList.length > 0 ? ` + ${extraEmailList.length} extra` : ''}
-                    {' '}· {targetIds.length + (coAuthorsEnabled ? (coAuthorEmails?.length || 0) : 0) + extraEmailList.length} email{(targetIds.length + (coAuthorsEnabled ? (coAuthorEmails?.length || 0) : 0) + extraEmailList.length) === 1 ? '' : 's'} total
+                    {sendMethod === 'notification_and_email' ? ` · ${emailAudienceTotal} unique emails total` : ` · ${targetIds.length} notifications`}
                   </span>
                 )}
               </div>
             </div>
 
-            <Button onClick={handleSendNotification} disabled={sending || loadingAuthors || targetIds.length === 0}>
+            <Button onClick={handleSendNotification} disabled={sending || uploadingBanner || loadingAuthors || !!audienceError || targetIds.length === 0}>
               {sending ? (
                 <GlassSpinner size="sm" />
               ) : (
@@ -805,6 +809,9 @@ export default function AdminNotifications() {
           </div>
 
 
+          {audienceError && <p role="alert" className="text-destructive">Audience could not be loaded. Refresh before sending.</p>}
+          {sending && <p role="status" className="text-sm text-primary">Preparing recipients and notifications…</p>}
+          {sendMethod === 'notification_and_email' && title.trim() && message.trim() && <div className="space-y-2"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Email preview</h2><Button variant="outline" size="sm" onClick={sendTestToMe} disabled={sending || uploadingBanner}><Mail className="w-4 h-4 mr-2"/>Send test to me</Button></div><iframe title="Broadcast email preview" sandbox="" srcDoc={buildBroadcastEmail(title,message,link,bannerUrl)} className="w-full h-[420px] border border-border rounded-md"/></div>}
           {result !== null && (
             <motion.div
               initial={{ opacity: 0, y: 5 }}
@@ -877,6 +884,8 @@ export default function AdminNotifications() {
           )}
         </GlassCard>
 
+        <BroadcastDeliveryPanel activeRunId={activeRunId}/>
+
         {recentBroadcasts && recentBroadcasts.length >= 1 && (
           <GlassCard className="p-6">
             <h2 className="font-semibold mb-4 flex items-center gap-2">
@@ -891,8 +900,8 @@ export default function AdminNotifications() {
                     <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{b.message}</p>
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div className="text-xs text-muted-foreground whitespace-nowrap">
-                      {new Date(b.created_at).toLocaleDateString()} · {b.count} sent
+                    <div className="text-xs text-muted-foreground text-right break-words max-w-48">
+                      {new Date(b.created_at).toLocaleDateString()} · {b.count} notifications · {b.email_total} emails · {b.status.replace(/_/g,' ')}
                     </div>
                     <Button
                       size="sm"
@@ -901,6 +910,8 @@ export default function AdminNotifications() {
                         setTitle(b.title);
                         setMessage(b.message);
                         setType(b.type || 'info');
+                        setLink(b.link);
+                        setBannerUrl(b.banner);
                         setResult(null);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                         toast({ title: 'Loaded for reuse', description: 'Adjust audience and send again.' });

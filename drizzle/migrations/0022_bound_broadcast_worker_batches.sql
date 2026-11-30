@@ -1,0 +1,4 @@
+CREATE OR REPLACE FUNCTION public.claim_broadcast_deliveries() RETURNS SETOF public.broadcast_deliveries LANGUAGE sql SECURITY DEFINER SET search_path = '' AS $$ WITH candidates AS (SELECT d.id FROM public.broadcast_deliveries d JOIN public.broadcast_runs r ON r.id=d.run_id WHERE d.status='pending' AND r.status IN ('queued','sending') ORDER BY d.created_at,d.id LIMIT 5 FOR UPDATE OF d SKIP LOCKED) UPDATE public.broadcast_deliveries d SET status='sending', claimed_at=now(),updated_at=now() FROM candidates c WHERE d.id=c.id RETURNING d.* $$;
+REVOKE ALL ON FUNCTION public.claim_broadcast_deliveries() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_broadcast_deliveries() TO service_role;
+CREATE UNIQUE INDEX broadcast_runs_one_schedule ON public.broadcast_runs(scheduled_broadcast_id) WHERE scheduled_broadcast_id IS NOT NULL;

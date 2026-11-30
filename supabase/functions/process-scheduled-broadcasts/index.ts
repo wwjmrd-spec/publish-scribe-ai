@@ -1,10 +1,7 @@
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { createClient } from "npm:@supabase/supabase-js@2.108.2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2.108.2/cors";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -45,6 +42,9 @@ serve(async (req) => {
   const admin = createClient(supabaseUrl, serviceKey);
 
   try {
+    // Resume durable broadcast sends and refresh confirmed provider events.
+    await fetch(`${supabaseUrl}/functions/v1/process-broadcast-queue`, {method:'POST',headers:{Authorization:`Bearer ${serviceKey}`,apikey:serviceKey,'Content-Type':'application/json'},body:'{}'});
+    EdgeRuntime.waitUntil(fetch(`${supabaseUrl}/functions/v1/process-broadcast-queue`, {method:'POST',headers:{Authorization:`Bearer ${serviceKey}`,apikey:serviceKey,'Content-Type':'application/json'},body:JSON.stringify({refresh:true})}).then(r=>r.text()).catch(()=>{}));
     const { data: due, error } = await admin
       .from("scheduled_broadcasts")
       .select("*")
@@ -59,11 +59,10 @@ serve(async (req) => {
 
     for (const job of due || []) {
       // mark processing
-      await admin
-        .from("scheduled_broadcasts")
-        .update({ status: "processing" })
-        .eq("id", job.id)
-        .eq("status", "pending");
+      const { data: claimed, error: claimError } = await admin
+        .from("scheduled_broadcasts").update({status:"processing"})
+        .eq("id",job.id).eq("status","pending").select("id").maybeSingle();
+      if (claimError || !claimed) continue;
 
       try {
         const resp = await fetch(`${supabaseUrl}/functions/v1/send-broadcast`, {
@@ -75,6 +74,8 @@ serve(async (req) => {
             Authorization: `Bearer ${serviceKey}`,
           },
           body: JSON.stringify({
+            ...job.broadcast_options,
+            scheduled_broadcast_id: job.id,
             title: job.title,
             message: job.message,
             type: job.notification_type,
@@ -93,7 +94,7 @@ serve(async (req) => {
         await admin
           .from("scheduled_broadcasts")
           .update({
-            status: "sent",
+            status: sendData.queued && sendData.email_total ? "processing" : "sent",
             processed_at: new Date().toISOString(),
             notifications_sent: (sendData as any)?.notifications_sent ?? null,
             emails_sent: (sendData as any)?.emails_sent ?? null,

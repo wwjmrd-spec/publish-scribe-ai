@@ -148,6 +148,27 @@
       "when": 1794775946401,
       "tag": "0020_restrict_signup_security_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796038990519,
+      "tag": "0021_broadcast_delivery_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796039201463,
+      "tag": "0022_bound_broadcast_worker_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796039675221,
+      "tag": "0023_serialize_broadcast_worker_claims",
+      "breakpoints": true
     }
   ]
 }

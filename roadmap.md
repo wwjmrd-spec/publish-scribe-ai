@@ -46,3 +46,7 @@
 - [x] Editor page numbers and range follow the PDF / Preview A4 pagination.
 - [x] "Add author emails" option (article + WWJMRD publish); main author email field.
 - [x] WWJMRD order = position within the publication month; republishing an already-published article updates it.
+
+- [x] Fix notification audience pagination and automatic refresh; verified 1,383 authors plus 305 unique additional co-author emails.
+- [x] Add durable broadcast progress, filtered recipient results and provider-confirmed Resend delivery/bounce reporting; single-admin test accepted and confirmed delivered. Other providers remain unconfirmed.
+- [x] Add banner upload, email preview/test and shared glass-inspired email theme; desktop/mobile verified, ten tests pass; no author mass mailing or app publication.

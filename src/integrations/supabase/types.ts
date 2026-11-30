@@ -876,6 +876,124 @@ export type Database = {
           },
         ]
       }
+      broadcast_deliveries: {
+        Row: {
+          checked_at: string | null
+          claimed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          kind: string
+          link: string | null
+          message: string
+          provider: string | null
+          provider_message_id: string | null
+          recipient_email: string
+          recipient_name: string | null
+          run_id: string
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          checked_at?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          kind?: string
+          link?: string | null
+          message: string
+          provider?: string | null
+          provider_message_id?: string | null
+          recipient_email: string
+          recipient_name?: string | null
+          run_id: string
+          status?: string
+          subject: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          checked_at?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          kind?: string
+          link?: string | null
+          message?: string
+          provider?: string | null
+          provider_message_id?: string | null
+          recipient_email?: string
+          recipient_name?: string | null
+          run_id?: string
+          status?: string
+          subject?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcast_deliveries_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "broadcast_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      broadcast_runs: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          email_total: number
+          id: string
+          notifications_failed: number
+          notifications_sent: number
+          notifications_total: number
+          options: Json
+          scheduled_broadcast_id: string | null
+          status: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          email_total?: number
+          id?: string
+          notifications_failed?: number
+          notifications_sent?: number
+          notifications_total?: number
+          options?: Json
+          scheduled_broadcast_id?: string | null
+          status?: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          email_total?: number
+          id?: string
+          notifications_failed?: number
+          notifications_sent?: number
+          notifications_total?: number
+          options?: Json
+          scheduled_broadcast_id?: string | null
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcast_runs_scheduled_broadcast_id_fkey"
+            columns: ["scheduled_broadcast_id"]
+            isOneToOne: false
+            referencedRelation: "scheduled_broadcasts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bug_reports: {
         Row: {
           ai_response: string | null
@@ -2279,6 +2397,7 @@ export type Database = {
       }
       scheduled_broadcasts: {
         Row: {
+          broadcast_options: Json
           created_at: string
           created_by: string
           email_from: string | null
@@ -2300,6 +2419,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          broadcast_options?: Json
           created_at?: string
           created_by: string
           email_from?: string | null
@@ -2321,6 +2441,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          broadcast_options?: Json
           created_at?: string
           created_by?: string
           email_from?: string | null
@@ -2709,6 +2830,34 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "article_doi_fee_email_events"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_broadcast_deliveries: {
+        Args: never
+        Returns: {
+          checked_at: string | null
+          claimed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          kind: string
+          link: string | null
+          message: string
+          provider: string | null
+          provider_message_id: string | null
+          recipient_email: string
+          recipient_name: string | null
+          run_id: string
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "broadcast_deliveries"
           isOneToOne: false
           isSetofReturn: true
         }

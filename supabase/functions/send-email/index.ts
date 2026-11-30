@@ -1,14 +1,10 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.108.2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2.108.2/cors";
 import { Resend } from "npm:resend@4.0.0";
+import { wrapGlassEmail, applyGlassTheme } from "../_shared/glassEmail.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 function getEmailErrorGuidance(message: string, provider?: string) {
   if (provider === "aws-ses" && /MessageRejected|Email address is not verified/i.test(message)) {
@@ -107,50 +103,7 @@ interface EmailRequest {
 }
 
 // Email-safe wrapper using table-based layout with bgcolor for universal client support
-const wrapEmail = (title: string, bodyContent: string): string => `
-<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>${title}</title>
-  <!--[if mso]>
-  <style type="text/css">
-    body, table, td { font-family: Arial, Helvetica, sans-serif !important; }
-  </style>
-  <![endif]-->
-</head>
-<body style="margin:0; padding:0; background-color:#0d1528; width:100%; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0d1528" style="background-color:#0d1528;">
-    <tr>
-      <td align="center" style="padding:40px 16px;">
-        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; width:100%;">
-          <!-- Logo -->
-          <tr>
-            <td align="center" style="padding-bottom:32px;">
-              <img src="https://myjbbbytbzzzsaaiohrz.supabase.co/storage/v1/object/public/email-assets/logo.png?v=1" alt="WWJMRD Logo" width="200" style="display:block; max-width:200px; height:auto;" />
-            </td>
-          </tr>
-          <!-- Body content -->
-          <tr>
-            <td bgcolor="#151d35" style="background-color:#151d35; border-radius:12px; padding:32px 28px; border:1px solid rgba(255,255,255,0.08);">
-              ${bodyContent}
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td align="center" style="padding-top:24px;">
-              <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; font-size:12px; color:#6b7280; margin:0;">&copy; ${new Date().getFullYear()} WWJMRD. All rights reserved.</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-`;
+const wrapEmail = wrapGlassEmail;
 
 // Reusable inline-styled components for email
 const emailH1 = (text: string) =>
@@ -1011,7 +964,7 @@ function getEmailContent(
           ${emailH1("Accepted Article — DOI Fee Request")}
           ${emailP(`Dear ${escapeHtml(data?.authorName || "Author")},`)}
           ${emailP("We are pleased to inform you that your manuscript has been accepted for publication in WWJMRD under the free-publication category. Thank you for choosing our journal to share your research.")}
-          ${emailInfoBox([
+          ${emailInfoBox("Article details", [
             emailInfoRow("Author", escapeHtml(data?.authorName || "Author")),
             emailInfoRow("Article Title", escapeHtml(data?.articleTitle || "Untitled")),
             emailInfoRow("Reference Number", escapeHtml(data?.referenceNumber || "N/A")),
@@ -1193,7 +1146,7 @@ async function sendViaSendgrid(args: SendArgs) {
     }),
   });
   if (!r.ok) throw new Error(`SendGrid ${r.status}: ${await r.text()}`);
-  return { provider: "sendgrid", status: r.status };
+  return { provider: "sendgrid", status: r.status, id: r.headers.get("x-message-id") };
 }
 
 async function sendViaMailgun(args: SendArgs) {
@@ -1256,7 +1209,7 @@ async function sendViaSes(args: SendArgs) {
   const enc = new TextEncoder();
   const sha256 = async (data: Uint8Array | string) => {
     const buf = typeof data === "string" ? enc.encode(data) : data;
-    const hash = await crypto.subtle.digest("SHA-256", buf);
+    const hash = await crypto.subtle.digest("SHA-256", new Uint8Array(buf).buffer);
     return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
   };
   const hmac = async (key: ArrayBuffer | Uint8Array, msg: string) => {
@@ -1590,7 +1543,7 @@ const handler = async (req: Request): Promise<Response> => {
         from: fromOverride || from || "",
         to,
         subject: emailSubject,
-        html: emailHtml,
+        html: applyGlassTheme(emailHtml),
         providerOverride,
       });
       providerUsed = out.provider;
@@ -1612,17 +1565,31 @@ const handler = async (req: Request): Promise<Response> => {
         recipient_email: to,
         recipient_name: meta.authorName || meta.userName || meta.referrerName || null,
         subject: emailSubject,
-        template_name: template || "custom",
-        email_type: isAdmin ? "admin_notification" : "transactional",
+        template_name: meta.broadcastRunId ? "broadcast" : template || "custom",
+        email_type: meta.broadcastRunId ? "broadcast" : isAdmin ? "admin_notification" : "transactional",
         status: sendError ? "failed" : "sent",
         error_message: sendError ? String(sendError?.message || sendError) : null,
         related_article_id: meta.articleId || null,
         metadata: {
+          broadcastRunId: meta.broadcastRunId,
+          broadcastDeliveryId: meta.broadcastDeliveryId,
+          provider: providerUsed,
+          providerMessageId: emailResponse?.id || null,
           referenceNumber: meta.referenceNumber,
           articleTitle: meta.articleTitle,
           isAdmin: !!isAdmin,
         },
       });
+      // A server-side saved result survives a lost browser/worker response.
+      if (isServiceRole && typeof meta.broadcastDeliveryId === 'string' && typeof meta.broadcastRunId === 'string') {
+        await supabaseAdmin.from('broadcast_deliveries').update({
+          status: sendError ? 'failed' : 'sent',
+          provider: providerUsed,
+          provider_message_id: emailResponse?.id || null,
+          error_message: sendError ? String(sendError?.message || sendError) : null,
+          updated_at: new Date().toISOString(),
+        }).eq('id',meta.broadcastDeliveryId).eq('run_id',meta.broadcastRunId);
+      }
     } catch (logErr) {
       console.error("email_log insert failed (non-fatal):", logErr);
     }
@@ -1644,7 +1611,7 @@ const handler = async (req: Request): Promise<Response> => {
       });
     }
 
-    return new Response(JSON.stringify(emailResponse), {
+    return new Response(JSON.stringify({ ...emailResponse, provider: providerUsed, provider_message_id: emailResponse?.id || null }), {
       status: 200,
       headers: {
         "Content-Type": "application/json",
