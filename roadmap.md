@@ -1,7 +1,7 @@
 # Roadmap
 
-- [ ] Prevent formatter content loss from heuristic body/front-matter/reference cuts; add preservation regressions.
-- [ ] Add admin image/button offer settings and a dismissible popup for authors at login; verify saved settings and author visibility.
+- [x] Preserve source content through formatting and pagination; 92 library tests pass. Local rendering of ART-2026-0568 retains all source characters, 23 native equations and 35 embedded images; formatter deployed, saved article not overwritten (Re-format required).
+- [x] Add admin image/button offers and author login popup; admin upload/preview/save/read-back and temporary-author desktop/mobile close/button flows verified. Author reads/writes checked; test content removed and offer remains disabled. Activation simulated only in the local browser; no app publication.
 
 - [x] Fix only Total Authors truncation in admin views; both admin views show 1,326 profiles, two pagination tests pass, time filters retained.
 - [x] Deliver next-phase security feasibility report without production deployment or auth changes; 25 tests pass, admin session verified; quality-dashboard author regression explicitly unverified.
