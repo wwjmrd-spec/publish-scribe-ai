@@ -6,6 +6,8 @@ import { findTopLevelTables, parseTableHtml, renderTableGridHtml, type TableGrid
 import mammoth from "npm:mammoth@1.6.0";
 import JSZip from "npm:jszip@3.10.1";
 import { tokenizeOmml, expandMathTokens, mathTokensToText } from "../_shared/omml.ts";
+import { preserveManuscriptBlocks } from "../_shared/manuscriptContent.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { jsPDF } from "npm:jspdf@2.5.2";
 import {
   Document,
@@ -26,12 +28,6 @@ import {
   PageNumber,
   ShadingType,
 } from "npm:docx@9.0.2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
 
 function jsonResponse(body: object, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -122,7 +118,7 @@ type Block =
   | { kind: "paragraph"; html: string; text: string }
   | { kind: "image"; id: string; caption?: string }
   | { kind: "table"; grid: TableGrid }
-  | { kind: "list"; ordered: boolean; items: string[] };
+  | { kind: "list"; ordered: boolean; items: string[]; itemHtml?: string[] };
 
 function decodeEntities(s: string): string {
   return s
@@ -207,13 +203,14 @@ function parseHtmlToBlocks(html: string): Block[] {
         }
       } else if (tag === "ul" || tag === "ol") {
         const items: string[] = [];
+        const itemHtml: string[] = [];
         const liRe = /<li[^>]*>([\s\S]*?)<\/li>/gi;
         let li: RegExpExecArray | null;
         while ((li = liRe.exec(inner)) !== null) {
           const t = stripTags(li[1]);
-          if (t) items.push(t);
+          if (t) { items.push(t); itemHtml.push(safeInlineHtml(li[1])); }
         }
-        if (items.length) blocks.push({ kind: "list", ordered: tag === "ol", items });
+        if (items.length) blocks.push({ kind: "list", ordered: tag === "ol", items, itemHtml });
       } else if (tag === "table") {
         const idx = (m[2] || "").match(/data-ww-table="(\d+)"/);
         const grid = idx ? tableGrids[parseInt(idx[1], 10)] : parseTableHtml(m[0]);
@@ -273,7 +270,7 @@ Extract:
 - Title (no quotes)
 - Authors: name + designation (Designation, Institution, City, Country format)
 - Correspondence (typically the first or contact author)
-- Abstract: a single paragraph (200–300 words). Copy verbatim from the article — do NOT rewrite.
+- Abstract: the COMPLETE abstract, including every paragraph, with no word limit. Copy verbatim — do NOT rewrite or shorten.
 - Keywords: array of 3-7 keywords
 - References: array of EVERY reference in the order they appear (do not skip, do not summarize, do not truncate). Remove the original numbering (we'll re-number). Keep raw URLs. If the article has 30 references, return all 30.
 - body_start_heading: the EXACT text of the first heading where the main body begins (usually "Introduction" or "1. Introduction" — copy exactly as it appears).
@@ -409,7 +406,7 @@ async function translateFieldsToEnglish(cfg: AiGatewayConfig, fields: string[]):
 
 function extractSection(rawText: string, start: RegExp, end: RegExp): string {
   const startMatch = rawText.match(start);
-  if (!startMatch?.index) return "";
+  if (startMatch?.index == null) return "";
   const from = startMatch.index + startMatch[0].length;
   const rest = rawText.slice(from);
   const endMatch = rest.match(end);
@@ -424,8 +421,7 @@ function splitReferences(rawText: string): string[] {
   return refs
     .split(/(?:\n\s*|\s{2,})(?:\[?\d+\]?\.?\)?\s+)/)
     .map((r) => r.replace(/^\s*\[?\d+\]?\.?\)?\s*/, "").trim())
-    .filter((r) => r.length > 20)
-    .slice(0, 80);
+    .filter((r) => r.length > 20);
 }
 
 function buildFallbackMetadata(rawText: string, fallbackTitle: string, authorName?: string): ArticleMetadata {
@@ -484,43 +480,6 @@ function isHeadingLike(b: Block): boolean {
   return inner.replace(/<(strong|b)>[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, "").trim() === "";
 }
 
-function removeFrontMatterBlocks(blocks: Block[], meta: ArticleMetadata): Block[] {
-  const titleKey = normHeading(meta.title || "");
-  const frontMatterKeys = new Set(["abstract", "keyword", "keywords"]);
-  const isMarker = (b: Block) => {
-    const text = blockText(b).replace(/\s+/g, " ").trim();
-    return (isHeadingLike(b) && frontMatterKeys.has(normHeading(text))) || /^(abstract|keywords?|key\s*words?)\s*[:\-\u2013\u2014.]/i.test(text);
-  };
-  // Title, author names, affiliations and e-mails printed above the Abstract
-  // already appear on the first page — drop everything up to the last
-  // front-matter marker found near the start of the manuscript.
-  let lastMarker = -1;
-  for (let i = 0; i < Math.min(blocks.length, 40); i++) if (isMarker(blocks[i])) lastMarker = i;
-  let work = blocks;
-  if (lastMarker >= 0) {
-    let j = lastMarker + 1;
-    while (j < work.length && !isHeadingLike(work[j]) && !isMarker(work[j])) j++;
-    work = work.slice(j);
-  }
-
-  const cleaned: Block[] = [];
-  let skipUntilHeading = false;
-  for (let i = 0; i < work.length; i++) {
-    const b = work[i];
-    const text = blockText(b).replace(/\s+/g, " ").trim();
-    const key = normHeading(text);
-    if (skipUntilHeading) {
-      if (!isHeadingLike(b)) continue;
-      skipUntilHeading = false;
-    }
-    if (titleKey && i < 8 && key === titleKey) continue;
-    if (isHeadingLike(b) && frontMatterKeys.has(key)) { skipUntilHeading = true; continue; }
-    if (/^(abstract|keywords?|key\s*words?)\s*[:\-]/i.test(text)) continue;
-    cleaned.push(b);
-  }
-  return cleaned;
-}
-
 /** Word equations (EMF/WMF OLE pictures) stay inline as tokens so they keep their place in sentences and table cells. */
 /** Metafile physical size in mm (EMF frame / WMF placeable header), or null. */
 function metafileSizeMm(b: Uint8Array): { w: number; h: number } | null {
@@ -553,85 +512,6 @@ function expandEquationTokens(html: string, images: Map<string, ExtractedImage>)
     if (!img) return "";
     return `<img class="ww-equation-img" src="data:${img.mime};base64,${bytesToBase64(img.data)}" alt="equation" style="display:inline-block;vertical-align:middle;max-width:100%;" />`;
   });
-}
-
-function sliceBodyBlocks(blocks: Block[], meta: ArticleMetadata): Block[] {
-  const startKey = normHeading(meta.body_start_heading || "introduction");
-  const refKey = normHeading(meta.references_heading || "references");
-  const skipKeys = new Set(["abstract", "keywords", "keyword"]);
-
-  let start = -1, end = blocks.length;
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (b.kind === "heading") {
-      const k = normHeading(b.text);
-      if (start < 0 && (k === startKey || k.includes(startKey) || startKey.includes(k))) start = i;
-      else if (start >= 0 && (k === refKey || k.includes(refKey) || refKey.includes(k))) {
-        end = i;
-        break;
-      }
-    }
-  }
-
-  // Heuristic: if we couldn't locate the body start, OR the slice ended up
-  // suspiciously small (< 30% of total blocks), include the FULL document
-  // (skipping obvious title/abstract/keywords headings + the very next paragraph).
-  const sliced = start >= 0 ? blocks.slice(start, end) : [];
-  if (sliced.length < Math.max(5, blocks.length * 0.3)) {
-    const filtered: Block[] = [];
-    let skipNext = false;
-    for (const b of blocks) {
-      if (b.kind === "heading" && skipKeys.has(normHeading(b.text))) {
-        skipNext = true;
-        continue;
-      }
-      if (skipNext && b.kind === "paragraph") {
-        skipNext = false;
-        continue;
-      }
-      skipNext = false;
-      filtered.push(b);
-    }
-    return removeFrontMatterBlocks(filtered, meta);
-  }
-  return removeFrontMatterBlocks(sliced, meta);
-}
-
-/** Appendix / Nomenclature / Supplementary sections printed after the reference list. */
-const BACK_MATTER_RE = /^(appendix|appendices|annex|annexure|nomenclature|supplementary|abbreviations?|glossary|listofsymbols|symbols|notation)/;
-function extractBackMatter(blocks: Block[], meta: ArticleMetadata): Block[] {
-  const refKey = normHeading(meta.references_heading || "references");
-  const refIdx = blocks.findIndex((b) => {
-    if (!isHeadingLike(b) && b.kind !== "paragraph") return false;
-    const k = normHeading(blockText(b));
-    return k === refKey || (/^(references?|bibliography|workscited)/.test(k) && k.length < 30);
-  });
-  if (refIdx < 0) return [];
-  for (let i = refIdx + 1; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (isHeadingLike(b) && BACK_MATTER_RE.test(normHeading(blockText(b)))) return blocks.slice(i);
-  }
-  return [];
-}
-
-function removeReferenceSection(blocks: Block[], meta: ArticleMetadata): Block[] {
-  const refKeys = new Set([normHeading(meta.references_heading || "references"), "references", "bibliography", "works cited", "worksreferenced"]);
-  // Cut on ANY block (heading OR paragraph) whose normalized text is a ref-section label.
-  // This handles documents where "Bibliography" or "References" is just a bolded paragraph
-  // rather than a real Hx heading — those slipped through previously and duplicated the
-  // reference list rendered separately at the bottom.
-  const isRefLabel = (b: Block) => {
-    if (b.kind === "heading") return refKeys.has(normHeading(b.text));
-    if (b.kind === "paragraph") {
-      const k = normHeading(b.text);
-      if (refKeys.has(k)) return true;
-      // Some manuscripts write "Bibliography:" or "References (cont.)" — match prefix
-      if (/^(references?|bibliography|workscited)/.test(k) && k.length < 30) return true;
-    }
-    return false;
-  };
-  const end = blocks.findIndex(isRefLabel);
-  return end >= 0 ? blocks.slice(0, end) : blocks;
 }
 
 // =========================================================================
@@ -1299,7 +1179,7 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
     if (b.kind === "table") return renderTable(b.grid);
     if (b.kind === "list") {
       const tag = b.ordered ? "ol" : "ul";
-      return `<${tag}>${b.items.map(i => `<li>${esc(i)}</li>`).join("")}</${tag}>`;
+      return `<${tag}>${b.items.map((i, index) => `<li>${b.itemHtml?.[index] ? safeInlineHtml(b.itemHtml[index]) : esc(i)}</li>`).join("")}</${tag}>`;
     }
     return "";
   };
@@ -1383,13 +1263,13 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
     <table style="width:100%;border-collapse:collapse;"><tr style="vertical-align:top;">
       <td style="padding:14px 12px 8px 24px;">
         <h1 style="font-family:Georgia,serif;font-size:18px;font-weight:bold;color:#0f172a;line-height:1.3;margin:0 0 10px;">${meta.titleHtml || esc(meta.title)}</h1>
-        <p style="font-size:11px;color:#1e3a8a;font-weight:600;margin:0 0 6px;line-height:1.5;">${authorsInline}</p>
+        <p class="ww-authors" style="font-size:11px;color:#1e3a8a;font-weight:600;margin:0 0 6px;line-height:1.5;">${authorsInline}</p>
         
         <div style="margin:0 0 12px;font-size:9px;color:#333;">${affiliationsList}</div>
         <div style="border:1px solid #cbd5e1;border-left:4px solid #1e3a8a;border-radius:6px;background:#f8fafc;padding:12px 14px;margin:10px 0 14px;">
           <div style="font-family:Arial,sans-serif;font-weight:bold;color:#1e3a8a;font-size:11px;letter-spacing:1.5px;margin-bottom:6px;">ABSTRACT</div>
-          <p style="text-align:justify;font-size:10px;line-height:1.6;margin:0 0 8px;color:#1f2937;">${esc(meta.abstract || "")}</p>
-          <div style="border-top:1px dashed #cbd5e1;padding-top:6px;margin-top:6px;"><span style="font-family:Arial,sans-serif;font-weight:bold;color:#1e3a8a;font-size:9px;letter-spacing:1.2px;">KEYWORDS: </span><span style="font-size:10px;font-style:italic;color:#334155;">${esc((meta.keywords || []).join(", "))}</span></div>
+          <p class="ww-abstract" style="text-align:justify;font-size:10px;line-height:1.6;margin:0 0 8px;color:#1f2937;">${esc(meta.abstract || "")}</p>
+          <div style="border-top:1px dashed #cbd5e1;padding-top:6px;margin-top:6px;"><span style="font-family:Arial,sans-serif;font-weight:bold;color:#1e3a8a;font-size:9px;letter-spacing:1.2px;">KEYWORDS: </span><span class="ww-keywords" style="font-size:10px;font-style:italic;color:#334155;">${esc((meta.keywords || []).join(", "))}</span></div>
         </div>
       </td>
       <td style="width:215px;padding:14px 24px 8px 0;font-family:Arial,Helvetica,sans-serif;">
@@ -1551,6 +1431,9 @@ serve(async (req) => {
           );
         }
 
+        // Match source front matter BEFORE translation and saved-author overrides.
+        const sourceMeta = { ...meta, authors: [...(meta.authors || [])], keywords: [...(meta.keywords || [])] };
+
         // Title and abstract must be in English in the formatted article.
         {
           const [t, ab] = await translateFieldsToEnglish(aiGateway, [meta.title || "", meta.abstract || ""]);
@@ -1631,14 +1514,16 @@ serve(async (req) => {
             : "",
         };
 
-        const body = removeReferenceSection(sliceBodyBlocks(allBlocks, meta), meta);
+        // Source references and ALL sections remain in their original order.
+        // AI metadata must never replace/cut the manuscript reference tail.
+        const body = preserveManuscriptBlocks(allBlocks, sourceMeta, blockText);
+        meta.references = [];
         console.log(`Body has ${body.length} blocks (out of ${allBlocks.length})`);
 
         const imageMap = new Map<string, ExtractedImage>();
         for (const img of extracted.images) imageMap.set(img.id, img);
 
-        const backMatter = extractBackMatter(allBlocks, meta);
-        if (backMatter.length) console.log(`Keeping ${backMatter.length} appendix/back-matter blocks after references`);
+        const backMatter: Block[] = []; // Already retained, in source order, in body.
         const htmlContent = expandMathTokens(
           expandEquationTokens(generateEditorHtml(meta, body, imageMap, backMatter), imageMap),
           extracted.maths,
@@ -1699,7 +1584,7 @@ serve(async (req) => {
           console.log(`Skipping server PDF/DOCX for heavy article (${body.length} blocks, ${extracted.images.length} images) — client will export from HTML.`);
         }
 
-        await supabase.from("articles").update({
+        const { error: saveError } = await supabase.from("articles").update({
           formatted_document_url: savedPdfName,
           formatted_docx_url: savedDocxName,
           formatting_status: "ready_for_review",
@@ -1711,7 +1596,7 @@ serve(async (req) => {
           // so any earlier galley-proof/author revision HTML must not override it.
           author_revision_html: null,
         } as any).eq("id", articleId);
-
+        if (saveError) throw new Error("Formatted manuscript could not be saved: " + saveError.message);
 
         const { data: admins } = await supabase.from("user_roles").select("user_id").eq("role", "admin");
         if (admins) {

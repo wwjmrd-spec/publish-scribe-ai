@@ -76,6 +76,7 @@ import { CookieConsent } from "./components/CookieConsent";
 import { CountryCollectionModal } from "./components/auth/CountryCollectionModal";
 import { MauticTrackingProvider } from "./components/MauticTrackingProvider";
 import { BugReporter } from "./components/BugReporter";
+import { AuthorOfferPopup } from "./components/offers/AuthorOfferPopup";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -99,6 +100,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <ReferralPopup />
+        <AuthorOfferPopup />
         <CookieConsent />
         <CountryCollectionModal />
         <BugReporter />

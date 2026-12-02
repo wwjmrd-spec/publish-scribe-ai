@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Brain, Mail, SendHorizonal, AlertTriangle, CheckCircle2, Plus, Trash2, RefreshCw, Activity } from "lucide-react";
 import { MauticBackfillCard } from "@/components/admin/MauticBackfillCard";
+import { AuthorOfferSettings } from "@/components/admin/AuthorOfferSettings";
 
 
 type ProviderStatusEntry = {
@@ -315,6 +316,7 @@ export default function AdminSettings() {
         </div>
 
         <MauticBackfillCard />
+        <AuthorOfferSettings />
 
         <GlassCard className="p-6 space-y-4">
           <div>

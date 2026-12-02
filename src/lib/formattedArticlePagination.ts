@@ -1,4 +1,5 @@
 import { convertMetafileImages } from './metafileImages';
+import { preserveManuscriptBlocks } from '../../supabase/functions/_shared/manuscriptContent';
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
@@ -119,9 +120,6 @@ function cloneContentRoot(source: ParentNode): HTMLElement {
   return wrapper;
 }
 
-const FRONT_KEYS = ['abstract', 'keyword', 'keywords'];
-const FRONT_MARKER_RE = /^(abstract|keywords?|key\s*words?)\s*[:\-\u2013\u2014.]/i;
-
 /** Heading tag, or a short paragraph whose text is entirely bold (manuscripts often style headings that way). */
 export function isHeadingLikeElement(el: Element): boolean {
   if (/^h[1-6]$/i.test(el.tagName)) return true;
@@ -138,68 +136,31 @@ export function isHeadingLikeElement(el: Element): boolean {
  */
 export function removeDuplicateFrontMatter(root: HTMLElement, firstPage: HTMLElement | null) {
   if (!firstPage) return;
-
-  const title = norm(firstPage.querySelector('h1')?.textContent || '');
-  const isMarker = (el: Element) => {
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    return (isHeadingLikeElement(el) && FRONT_KEYS.includes(norm(text))) || FRONT_MARKER_RE.test(text);
+  const elements = Array.from(root.children).map(el => ({kind: /^(p|h[1-6])$/i.test(el.tagName) ? 'paragraph' : 'other', el}));
+  const authorLine = firstPage.querySelector('.ww-authors');
+  const affils = Array.from(firstPage.querySelectorAll('.ww-affil'));
+  const meta = {
+    title: firstPage.querySelector('h1')?.textContent || '',
+    abstract: firstPage.querySelector('.ww-abstract')?.textContent || '',
+    keywords: (firstPage.querySelector('.ww-keywords')?.textContent || '').split(/[,;]/).map(s=>s.trim()),
+    authors: [{name: authorLine?.textContent || '',designation:''}, ...affils.map(el=>({name:'',designation:el.textContent || ''})),
+      ...Array.from(firstPage.querySelectorAll('[data-front-matter]')).map(el=>({name:el.textContent || '',designation:''}))],
   };
-
-  let children = Array.from(root.children) as HTMLElement[];
-  let lastMarker = -1;
-  for (let i = 0; i < Math.min(children.length, 40); i++) if (isMarker(children[i])) lastMarker = i;
-  if (lastMarker >= 0) {
-    let j = lastMarker + 1;
-    while (j < children.length && !isHeadingLikeElement(children[j]) && !isMarker(children[j])) j++;
-    for (let i = 0; i < j; i++) children[i].remove();
-    children = children.slice(j);
-  }
-
-  for (let i = 0; i < children.length; i++) {
-    const el = children[i];
-    if (!el.isConnected && !root.contains(el)) continue;
-    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-    const key = norm(text);
-
-    if (title && i < 6 && isHeadingLikeElement(el) && key === title) {
-      el.remove();
-      continue;
-    }
-
-    if (FRONT_MARKER_RE.test(text) || (isHeadingLikeElement(el) && FRONT_KEYS.includes(key))) {
-      el.remove();
-      let k = i + 1;
-      while (k < children.length && !isHeadingLikeElement(children[k])) { children[k].remove(); k++; }
-      i = k - 1;
-    }
-  }
+  const kept = new Set(preserveManuscriptBlocks(elements, meta, block=>block.el.textContent || ''));
+  elements.forEach(block=>{if(!kept.has(block))block.el.remove();});
 }
 
-function removeDuplicateReferenceSections(root: HTMLElement) {
-  const REF_KEYS = new Set(['references', 'bibliography', 'workscited']);
-  const children = Array.from(root.children) as HTMLElement[];
-  // A "reference section start" can be a heading OR a bold-only paragraph whose
-  // text is just "References" / "Bibliography" (manuscripts often style it that way).
-  const isRefLabel = (el: HTMLElement) => {
-    const key = norm(el.textContent || '');
-    if (!key || !REF_KEYS.has(key)) return false;
-    if (/^h[1-6]$/i.test(el.tagName)) return true;
-    if (el.tagName.toLowerCase() === 'p' && (el.textContent || '').trim().length < 30) return true;
-    return false;
-  };
-  const referenceStarts = children
-    .map((el, index) => ({ el, index }))
-    .filter(({ el }) => isRefLabel(el));
-
-  if (referenceStarts.length === 0) return;
-
-  // Keep only the LAST reference section (our materialized one). Strip every
-  // earlier orphan section AND all of its trailing list items / paragraphs up
-  // to the next reference start (or the materialized list itself).
-  for (let r = 0; r < referenceStarts.length - 1; r++) {
-    const start = referenceStarts[r].index;
-    const end = referenceStarts[r + 1].index;
-    for (let i = start; i < end; i++) children[i]?.remove();
+/** Deduplicate only an identical reference heading/list pair. Never remove
+ * intervening sections or references just because another heading follows. */
+export function removeDuplicateReferenceSections(root: HTMLElement) {
+  const seen = new Set<string>();
+  for (const heading of Array.from(root.children)) {
+    if (!['references','bibliography','workscited'].includes(norm(heading.textContent || ''))) continue;
+    const list = heading.nextElementSibling;
+    if (!list || !['OL','UL'].includes(list.tagName)) continue;
+    const key = norm(heading.textContent || '') + list.innerHTML;
+    if (seen.has(key)) { heading.remove(); list.remove(); }
+    else seen.add(key);
   }
 }
 

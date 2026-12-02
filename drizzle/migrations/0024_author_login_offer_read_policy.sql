@@ -1,0 +1,1 @@
+CREATE POLICY "Authors can read login offer" ON public.admin_settings FOR SELECT TO authenticated USING (setting_key = 'author_login_offer' AND public.has_role(auth.uid(), 'author'::public.user_role));

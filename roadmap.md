@@ -1,5 +1,8 @@
 # Roadmap
 
+- [ ] Prevent formatter content loss from heuristic body/front-matter/reference cuts; add preservation regressions.
+- [ ] Add admin image/button offer settings and a dismissible popup for authors at login; verify saved settings and author visibility.
+
 - [x] Fix only Total Authors truncation in admin views; both admin views show 1,326 profiles, two pagination tests pass, time filters retained.
 - [x] Deliver next-phase security feasibility report without production deployment or auth changes; 25 tests pass, admin session verified; quality-dashboard author regression explicitly unverified.
 - [ ] Next-phase live security certification blocked on supported native signup/recovery interception, external Turnstile rotation and authorized test flows.

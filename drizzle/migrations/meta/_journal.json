@@ -169,6 +169,13 @@
       "when": 1796039675221,
       "tag": "0023_serialize_broadcast_worker_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796211943161,
+      "tag": "0024_author_login_offer_read_policy",
+      "breakpoints": true
     }
   ]
 }

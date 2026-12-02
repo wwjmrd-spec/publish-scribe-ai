@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { removeDuplicateFrontMatter } from './formattedArticlePagination';
+import { removeDuplicateFrontMatter, removeDuplicateReferenceSections } from './formattedArticlePagination';
 import { metafileSize } from './metafileImages';
 
 describe('first-page-only front matter', () => {
   it('removes title, authors, affiliations and bold Abstract from the body', () => {
     const first = document.createElement('section');
-    first.innerHTML = '<h1>The problem of minimum time</h1>';
+    first.innerHTML = '<h1>The problem of minimum time</h1><p class="ww-authors">Adnan H1 and Muhamed B2</p><p class="ww-affil">1 Plamingo doo, Bosnia.</p><p data-front-matter>*Corresponding author E-mail: a@b.com</p><p class="ww-abstract">A procedure is proposed.</p>';
     const root = document.createElement('div');
     root.innerHTML = `<p><strong>The problem of minimum time</strong></p><p>Adnan H1 and Muhamed B2</p>
       <p>1 Plamingo doo, Bosnia.</p><p>*Corresponding author E-mail: a@b.com</p>
@@ -16,6 +16,22 @@ describe('first-page-only front matter', () => {
     expect(root.textContent).not.toContain('A procedure is proposed');
     expect(root.children[0].textContent).toBe('Introduction');
     expect(root.textContent).toContain('It was found that.');
+  });
+  it('preserves unheaded body paragraphs after the keyword line', () => {
+    const first=document.createElement('section');
+    first.innerHTML='<h1>Title</h1><p class="ww-abstract">Source abstract.</p><span class="ww-keywords">Physics, Energy</span>';
+    const root=document.createElement('div');
+    root.innerHTML='<h1>Title</h1><p><b>Abstract</b></p><p>Source abstract.</p><p>Keywords: Physics, Energy</p><p>Opening body without a heading.</p><h2>Introduction</h2><p>More body.</p><h2>Abstract interpretation</h2><p>Final content.</p>';
+    removeDuplicateFrontMatter(root,first);
+    expect(root.children[0].textContent).toBe('Opening body without a heading.');
+    expect(root.textContent).toContain('Final content.');
+  });
+  it('keeps different reference lists and sections between repeated reference headings', () => {
+    const root=document.createElement('div');
+    root.innerHTML='<h2>References</h2><ol><li>First reference.</li></ol><h2>Appendix</h2><p>Important appendix text.</p><h2>References</h2><ol><li>Additional reference.</li></ol>';
+    const original=root.innerHTML;
+    removeDuplicateReferenceSections(root);
+    expect(root.innerHTML).toBe(original);
   });
 });
 
