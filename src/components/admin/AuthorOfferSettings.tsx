@@ -61,7 +61,7 @@ export function AuthorOfferSettings() {
   if(loading)return <Loader2 className="w-5 h-5 animate-spin"/>;
   if(loadError)return <p className="text-destructive">Offer settings could not load. Refresh to try again.</p>;
   return <section className="border-y border-border py-6 space-y-5">
-    <div className="flex items-center justify-between gap-4"><h2 className="font-semibold text-lg">Author Login Offer</h2><Switch aria-label="Enable author login offer" checked={offer.enabled} onCheckedChange={enabled=>setOffer(v=>({...v,enabled}))}/></div>
+    <div className="flex items-center justify-between gap-4"><h2 className="font-semibold text-lg">Author Login Offer</h2><label className="flex items-center gap-2 text-sm font-medium">{offer.enabled?'Showing to authors':'Off — turn on to show'}<Switch aria-label="Enable author login offer" checked={offer.enabled} onCheckedChange={enabled=>setOffer(v=>({...v,enabled}))}/></label></div>
     <div className="space-y-2"><Label htmlFor="offer-title">Offer title</Label><Input id="offer-title" maxLength={100} value={offer.title} onChange={e=>setOffer(v=>({...v,title:e.target.value}))}/></div>
     <div className="space-y-2"><Label htmlFor="offer-image">Popup image</Label><Input id="offer-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={uploading||saving} onChange={e=>void upload(e.target.files?.[0])}/></div>
     {uploading && <p className="text-sm text-muted-foreground">Uploading image…</p>}
