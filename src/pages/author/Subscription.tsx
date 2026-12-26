@@ -373,9 +373,27 @@ export default function Subscription() {
                   <Crown className="w-7 h-7 text-primary-foreground" />
                 </div>
                 <h2 className="font-display text-2xl font-bold">Pro</h2>
-                <p className="text-3xl font-bold mt-2">
-                  <PriceTag settings={fees as any} feeKey={isIndian ? 'indian_pro_fee' : 'international_pro_fee'} price={proFee} symbol={currencySymbol} />
+                <p className="text-3xl font-bold mt-2 flex items-baseline justify-center gap-2">
+                  <PriceTag
+                    settings={{
+                      ...fees,
+                      show_old_price: true,
+                      old_prices: {
+                        ...(fees as any)?.old_prices,
+                        indian_pro_fee: (fees as any)?.old_prices?.indian_pro_fee || 499,
+                        international_pro_fee: (fees as any)?.old_prices?.international_pro_fee || 10,
+                      },
+                    }}
+                    feeKey={isIndian ? 'indian_pro_fee' : 'international_pro_fee'}
+                    price={proFee}
+                    symbol={currencySymbol}
+                    showLabel={false}
+                    className="[&_.price-shine]:text-3xl"
+                  />
                   <span className="text-sm font-normal text-muted-foreground">/month</span>
+                </p>
+                <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-primary">
+                  New price for a limited time
                 </p>
               </div>
               <ul className="space-y-3 mb-6">
