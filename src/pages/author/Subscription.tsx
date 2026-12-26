@@ -199,7 +199,7 @@ export default function Subscription() {
       id: 'pro_subscription',
       type: 'pro_subscription',
       label: 'Pro Plan Subscription',
-      description: '1 Month — 10 review reports, 4 co-author certificates',
+      description: '1 Month — 4 free short articles, every 4th longer article free, unlimited reports & certificates',
       amount: proFee,
     });
     toast.success('Pro Plan added to cart!');
@@ -298,12 +298,12 @@ export default function Subscription() {
               </div>
               <div className="flex items-end gap-2">
                 <span className="text-3xl font-bold">{subscription.reviewReportsUsed}</span>
-                <span className="text-muted-foreground mb-1">/ {subscription.reviewReportsLimit}</span>
+                <span className="text-muted-foreground mb-1">/ {isPro ? 'Unlimited' : subscription.reviewReportsLimit}</span>
               </div>
               <div className="mt-3 h-2 rounded-full bg-muted overflow-hidden">
                 <div
                   className="h-full rounded-full bg-primary transition-all"
-                  style={{ width: `${Math.min(100, (subscription.reviewReportsUsed / subscription.reviewReportsLimit) * 100)}%` }}
+                  style={{ width: `${isPro ? 100 : Math.min(100, (subscription.reviewReportsUsed / subscription.reviewReportsLimit) * 100)}%` }}
                 />
               </div>
             </GlassCard>
@@ -317,13 +317,13 @@ export default function Subscription() {
               </div>
               <div className="flex items-end gap-2">
                 <span className="text-3xl font-bold">{subscription.coauthorCertsUsed}</span>
-                <span className="text-muted-foreground mb-1">/ {isPro ? subscription.coauthorCertsLimit : '0 (Pro only)'}</span>
+                <span className="text-muted-foreground mb-1">/ {isPro ? 'Unlimited' : '0 (Pro only)'}</span>
               </div>
               {isPro && (
                 <div className="mt-3 h-2 rounded-full bg-muted overflow-hidden">
                   <div
                     className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.min(100, (subscription.coauthorCertsUsed / subscription.coauthorCertsLimit) * 100)}%` }}
+                    style={{ width: '100%' }}
                   />
                 </div>
               )}
@@ -379,13 +379,21 @@ export default function Subscription() {
                 </p>
               </div>
               <ul className="space-y-3 mb-6">
-                <li className="flex items-center gap-3 text-sm">
-                  <Check className="w-4 h-4 text-green-500 shrink-0" />
-                  <span>10 review report downloads/month</span>
+                <li className="flex items-start gap-3 text-sm">
+                  <Check className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <span><strong>4 short articles free every month</strong> (up to 4 pages each) — you pay only the DOI fee</span>
+                </li>
+                <li className="flex items-start gap-3 text-sm">
+                  <Check className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
+                  <span><strong>Every 4th longer article free</strong> (articles of more than 4 pages)</span>
                 </li>
                 <li className="flex items-center gap-3 text-sm">
                   <Check className="w-4 h-4 text-green-500 shrink-0" />
-                  <span>4 co-author certificates/month</span>
+                  <span>Unlimited review report downloads</span>
+                </li>
+                <li className="flex items-center gap-3 text-sm">
+                  <Check className="w-4 h-4 text-green-500 shrink-0" />
+                  <span>Unlimited co-author e-certificates</span>
                 </li>
                 <li className="flex items-center gap-3 text-sm">
                   <Check className="w-4 h-4 text-green-500 shrink-0" />

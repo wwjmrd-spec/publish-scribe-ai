@@ -41,3 +41,6 @@
 - Theme app emails through shared glassEmail with solid client fallbacks; only provider-confirmed delivery events may label an email bounced or delivered.
 - Preserve source body/reference order via manuscriptContent in formatting/pagination; remove only proven front-matter matches, never heading-based ranges.
 - Store login offers in the isolated author_login_offer setting with admin-only writes; display once per author login after existing dialogs.
+- Pro plan article pricing: only _shared/planBenefits.ts; zero totals via claim-plan-article.
+- Galley/inactive deadline rules: only _shared/deadlineRules.ts; never delete articles.
+- Publish to WWJMRD only via WwjmrdPublishDialog.

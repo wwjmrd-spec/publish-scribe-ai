@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { GlassSpinner } from '@/components/ui/GlassSpinner';
 import { toast } from 'sonner';
+import { DeadlineAutomationSettings } from '@/components/admin/DeadlineAutomationSettings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const PROVIDERS = [
@@ -265,6 +266,7 @@ export default function AdminReminderSettings() {
               </div>
             </div>
           </GlassCard>
+          <DeadlineAutomationSettings />
         </div>
       </motion.div>
     </DashboardLayout>

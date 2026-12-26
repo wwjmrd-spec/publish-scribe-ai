@@ -608,7 +608,7 @@ export default function AdminAuthorDetail() {
                 const totalTracked = auditTotalReports + lifetimeCerts;
                 const isPro = plan === 'pro';
                 const freeLimit = 2;   // 2 free review-report downloads per author (lifetime)
-                const proLimit = 10;   // Pro: 10 review reports per month
+                const proLimit = Infinity;   // Pro: unlimited review reports
                 const reviewLimit = isPro ? proLimit : freeLimit;
                 const reviewUsed = isPro ? monthReports : auditFreeUsed;
                 const reviewExhausted = reviewUsed >= reviewLimit;
@@ -622,7 +622,7 @@ export default function AdminAuthorDetail() {
                     </div>
                     <div className="flex items-center justify-between p-2 rounded-md bg-[hsl(var(--glass-bg))]">
                       <span className="text-muted-foreground">Review reports ({isPro ? 'this month' : 'this period'})</span>
-                      <span className="font-semibold">{reviewUsed} / {reviewLimit}</span>
+                      <span className="font-semibold">{reviewUsed} / {isPro ? 'Unlimited' : reviewLimit}</span>
                     </div>
                     <div className="flex items-center justify-between p-2 rounded-md bg-[hsl(var(--glass-bg))]">
                       <span className="text-muted-foreground">Co-author certs</span>

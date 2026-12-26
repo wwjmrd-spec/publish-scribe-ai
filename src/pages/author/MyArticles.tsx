@@ -320,7 +320,7 @@ export default function MyArticles() {
           id, reference_number, author_id, title, abstract, status,
           review_report_url, certificate_url, created_at,
           publication_type, galley_proof_status, galley_proof_sent_at,
-          galley_proof_deadline, galley_proof_pdf_url, galley_proof_word_url,
+          galley_proof_deadline, galley_deadline_extended_at, galley_proof_pdf_url, galley_proof_word_url,
           allow_withdrawal, document_url, page_count, keywords,
           author_name, copyright_form_url, allow_author_edit,
           review_report_download_count, free_review_report_downloaded, review_report_paid,
@@ -496,7 +496,7 @@ export default function MyArticles() {
           <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
             <FileText className="w-4 h-4" />
             <span>
-              Review reports: {subscription.reviewReportsUsed}/{subscription.reviewReportsLimit} used
+              Review reports: {subscription.plan === 'pro' ? `${subscription.reviewReportsUsed} used, unlimited` : `${subscription.reviewReportsUsed}/${subscription.reviewReportsLimit} used`}
               
               {subscription.plan === 'pro' && ' this month (Pro plan)'}
             </span>

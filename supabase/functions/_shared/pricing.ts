@@ -2,6 +2,11 @@
 // publication_fees table and server-validated ownership; client-supplied
 // amounts and discounts are never trusted.
 
+import {
+  feePageCount, isFreeBenefit, nextPlanBenefit, planBenefitState, subscriptionPeriodStart,
+  type PlanBenefitKind, type PlanBenefitState,
+} from "./planBenefits.ts";
+
 export type PayCurrency = "INR" | "USD" | "USDT";
 
 export const PAYABLE_ARTICLE_STATUSES = [
@@ -25,6 +30,7 @@ export interface CartItemInput {
 
 export interface PricedItem extends CartItemInput {
   price: number;
+  plan_benefit?: PlanBenefitKind;
 }
 
 const num = (v: unknown, fallback: number) => {
@@ -97,6 +103,7 @@ export async function priceCart(
   rawItems: unknown,
   currency: PayCurrency,
   discountCode?: string | null,
+  opts: { allowZeroTotal?: boolean } = {},
 ) {
   const items = sanitizeItems(rawItems);
   const { data: fees } = await sb.from("publication_fees").select("*").limit(1).maybeSingle();
@@ -105,23 +112,47 @@ export async function priceCart(
   const hasFastTrack = items.some((i) => i.type === "fast_track_fee");
   const seen = new Set<string>();
 
+  // Pro plan article benefits: loaded once, advanced as articles are priced.
+  let planState: PlanBenefitState | null = null;
+  if (items.some((i) => i.type === "article_fee" && i.articleId)) {
+    const { data: sub } = await sb.from("user_subscriptions").select("starts_at, expires_at")
+      .eq("user_id", userId).eq("is_active", true).eq("plan_type", "pro")
+      .order("starts_at", { ascending: false }).limit(1).maybeSingle();
+    if (sub && (!sub.expires_at || new Date(sub.expires_at) > new Date())) {
+      const { data: used } = await sb.from("plan_article_benefits").select("kind, created_at").eq("user_id", userId);
+      planState = planBenefitState(used || [], subscriptionPeriodStart(sub.starts_at));
+    }
+  }
+
   for (const item of items) {
     const key = `${item.type}:${item.articleId || ""}:${item.coAuthorId || ""}:${item.requestId || ""}`;
     if (seen.has(key)) throw new Error("Duplicate cart item");
     seen.add(key);
 
     let price = 0;
+    let planBenefit: PlanBenefitKind | null = null;
     switch (item.type) {
       case "article_fee": {
+        price = feeFor(fees, "fee", currency);
         if (item.articleId) {
-          const { data: art } = await sb.from("articles").select("id, author_id, status")
+          const { data: art } = await sb.from("articles")
+            .select("id, author_id, status, doi_paid, page_count, author_declared_page_count, detected_page_count")
             .eq("id", item.articleId).eq("author_id", userId).maybeSingle();
           if (!art) throw new Error("Article not found or not yours");
           if (!PAYABLE_ARTICLE_STATUSES.includes(art.status)) throw new Error("This article fee is not payable");
+          if (planState) {
+            planBenefit = nextPlanBenefit(feePageCount(art), planState);
+            if (planBenefit === "short_free") {
+              const doiInCart = items.some((i) => i.type === "doi" && i.articleId === item.articleId);
+              if (!art.doi_paid && !doiInCart) {
+                throw new Error("With your Pro plan this article is published free and only the DOI fee is paid. Please open your Cart and tick Add DOI for it.");
+              }
+            }
+            if (isFreeBenefit(planBenefit)) price = 0;
+          }
         } else if (!hasFastTrack) {
           throw new Error("Invalid article fee item");
         }
-        price = feeFor(fees, "fee", currency);
         break;
       }
       case "fast_track_fee":
@@ -171,7 +202,7 @@ export async function priceCart(
         break;
       }
     }
-    priced.push({ ...item, price });
+    priced.push({ ...item, price, ...(planBenefit ? { plan_benefit: planBenefit } : {}) });
   }
 
   const subtotal = round2(priced.reduce((s, i) => s + i.price, 0));
@@ -235,7 +266,9 @@ export async function priceCart(
   }
 
   const finalAmount = round2(subtotal - discount);
-  if (finalAmount <= 0) throw new Error("Invalid amount");
+  if (finalAmount < 0 || (finalAmount === 0 && !opts.allowZeroTotal)) {
+    throw new Error(finalAmount === 0 ? "Nothing to pay: this article is free with your Pro plan. Please open your Cart and choose Publish free with Pro plan." : "Invalid amount");
+  }
 
   const paymentItems = priced.map(({ price, ...rest }) => ({ ...rest, amount: price }));
   const articleIds = priced.filter((p) => p.type === "article_fee" && p.articleId).map((p) => p.articleId as string);

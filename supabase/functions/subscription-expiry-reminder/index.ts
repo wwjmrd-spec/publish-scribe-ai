@@ -126,8 +126,10 @@ serve(async (req) => {
                 <p>Your <strong>Pro Plan subscription</strong> expires in <strong>${daysLeft} day${daysLeft !== 1 ? 's' : ''}</strong> on <strong>${expiresAt.toLocaleDateString()}</strong>.</p>
                 <p>Don't lose access to:</p>
                 <ul>
-                  <li>5 review report downloads per month</li>
-                  <li>4 co-author certificates per month</li>
+                  <li>4 short articles (up to 4 pages) published free every month – only the DOI fee is paid</li>
+                  <li>Every 4th longer article published free</li>
+                  <li>Unlimited review report downloads</li>
+                  <li>Unlimited co-author e-certificates</li>
                 </ul>
                 <p>Visit your subscription page to renew or enable auto-pay!</p>
                 <p style="color: #666; font-size: 14px;">If you have any questions, contact us at support@wwjmrd.com</p>

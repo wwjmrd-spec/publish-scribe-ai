@@ -32,3 +32,61 @@ Deno.test("Fast Track without DOI totals Rs 1699", async () => {
 Deno.test("A DOI fee without an article is rejected outside Fast Track", async () => {
   await assertRejects(() => priceCart(sb, "u", [{ type: "doi" }], "INR"), Error, "Invalid DOI item");
 });
+
+// ---- Pro plan article benefits -------------------------------------------
+// A chainable stand-in: every filter returns the builder; maybeSingle() gives
+// the table's single row and awaiting the builder gives its list.
+function planDb(opts: { article: Record<string, unknown>; benefits: { kind: string; created_at: string }[]; pro?: boolean }) {
+  const single: Record<string, unknown> = {
+    publication_fees: fees,
+    user_subscriptions: opts.pro === false ? null : { starts_at: "2026-12-01T00:00:00Z", expires_at: "2999-01-01T00:00:00Z" },
+    articles: { id: ART, author_id: "u", status: "pending_fee", doi_paid: false, ...opts.article },
+  };
+  const list: Record<string, unknown> = { plan_article_benefits: opts.benefits };
+  return {
+    from: (table: string) => {
+      const b: any = {};
+      for (const m of ["select", "eq", "in", "order", "limit", "ilike"]) b[m] = () => b;
+      b.maybeSingle = async () => ({ data: single[table] ?? null });
+      b.then = (resolve: (v: unknown) => void) => resolve({ data: list[table] ?? [] });
+      return b;
+    },
+  };
+}
+const ART = "11111111-1111-1111-1111-111111111111";
+const longUsed = (n: number) => Array.from({ length: n }, () => ({ kind: "long_paid", created_at: "2026-11-01T00:00:00Z" }));
+
+Deno.test("Pro: a 4-page article is free and only the Rs 500 DOI fee is charged", async () => {
+  const r = await priceCart(planDb({ article: { page_count: 4 }, benefits: [] }), "u",
+    [{ type: "article_fee", articleId: ART }, { type: "doi", articleId: ART }], "INR");
+  assertEquals(r.finalAmount, 500);
+  assertEquals(r.paymentItems[0], { type: "article_fee", articleId: ART, plan_benefit: "short_free", amount: 0 });
+});
+
+Deno.test("Pro: a free short article needs its DOI fee", async () => {
+  await assertRejects(() => priceCart(planDb({ article: { page_count: 2 }, benefits: [] }), "u",
+    [{ type: "article_fee", articleId: ART }], "INR"), Error, "only the DOI fee is paid");
+});
+
+Deno.test("Pro: the 5th short article in a month is charged the normal fee", async () => {
+  const used = Array.from({ length: 4 }, () => ({ kind: "short_free", created_at: "2026-12-05T00:00:00Z" }));
+  const r = await priceCart(planDb({ article: { page_count: 3 }, benefits: used }), "u", [{ type: "article_fee", articleId: ART }], "INR");
+  assertEquals(r.finalAmount, 1199);
+});
+
+Deno.test("Pro: longer articles pay the fee until the 4th, which is free", async () => {
+  const third = await priceCart(planDb({ article: { page_count: 9 }, benefits: longUsed(2) }), "u", [{ type: "article_fee", articleId: ART }], "USD");
+  assertEquals(third.finalAmount, 29);
+  assertEquals(third.paymentItems[0].plan_benefit, "long_paid");
+  const fourth = await priceCart(planDb({ article: { page_count: 9 }, benefits: longUsed(3) }), "u",
+    [{ type: "article_fee", articleId: ART }], "USD", null, { allowZeroTotal: true });
+  assertEquals(fourth.finalAmount, 0);
+  assertEquals(fourth.paymentItems[0].plan_benefit, "long_free");
+  await assertRejects(() => priceCart(planDb({ article: { page_count: 9 }, benefits: longUsed(3) }), "u",
+    [{ type: "article_fee", articleId: ART }], "USD"), Error, "Nothing to pay");
+});
+
+Deno.test("Without the Pro plan a short article pays the normal fee", async () => {
+  const r = await priceCart(planDb({ article: { page_count: 2 }, benefits: [], pro: false }), "u", [{ type: "article_fee", articleId: ART }], "INR");
+  assertEquals(r.finalAmount, 1199);
+});

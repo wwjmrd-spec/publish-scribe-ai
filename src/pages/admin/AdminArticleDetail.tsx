@@ -35,6 +35,8 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { publishArticleToWwjmrd } from '@/lib/publishToWwjmrd';
+import { publishDefaults } from '@/lib/publishDefaults';
+import { WwjmrdPublishDialog } from '@/components/admin/WwjmrdPublishDialog';
 import { GlassSpinner } from '@/components/ui/GlassSpinner';
 import {
   Dialog,
@@ -70,6 +72,7 @@ export default function AdminArticleDetail() {
   const [isEditPublishDialogOpen, setIsEditPublishDialogOpen] = useState(false);
   const [isGalleyProofDialogOpen, setIsGalleyProofDialogOpen] = useState(false);
   const [isReplaceOpen, setIsReplaceOpen] = useState(false);
+  const [wwjmrdPublish, setWwjmrdPublish] = useState<{ id: string; mode?: 'update' } | null>(null);
   const [isMissingDialogOpen, setIsMissingDialogOpen] = useState(false);
   const [missingNote, setMissingNote] = useState('');
   const [publishDetails, setPublishDetails] = useState({
@@ -1130,7 +1133,8 @@ export default function AdminArticleDetail() {
                   className="text-green-400 hover:text-green-300"
                   onClick={() => {
                     const target = (article.submission_target === 'WWJMER' ? 'WWJMER' : 'WWJMRD') as 'WWJMRD' | 'WWJMER';
-                    setPublishDetails((prev) => ({ ...prev, journal: target }));
+                    // Pre-fill the popup from the article's saved publication details.
+                    setPublishDetails({ ...publishDefaults(article as any), journal: target });
                     setIsPublishDialogOpen(true);
                   }}
                   disabled={updateStatusMutation.isPending || article.status === 'published'}
@@ -1142,8 +1146,7 @@ export default function AdminArticleDetail() {
                   size="sm"
                   className="text-green-400 hover:text-green-300 border-green-500/30"
                   onClick={() => {
-                    if (!confirm('Publish this article to WWJMRD now? This will POST article data to wwjmrd.com.')) return;
-                    publishToWwjmrdMutation.mutate(undefined);
+                    setWwjmrdPublish({ id: article.id });
                   }}
                   disabled={
                     publishToWwjmrdMutation.isPending ||
@@ -1163,8 +1166,7 @@ export default function AdminArticleDetail() {
                     size="sm"
                     className="text-blue-400 hover:text-blue-300 border-blue-500/30"
                     onClick={() => {
-                      if (!confirm('Update this article on WWJMRD? The existing published article will be updated with the latest PDF and details.')) return;
-                      publishToWwjmrdMutation.mutate('update');
+                      setWwjmrdPublish({ id: article.id, mode: 'update' });
                     }}
                     disabled={publishToWwjmrdMutation.isPending}
                   >
@@ -1486,12 +1488,19 @@ export default function AdminArticleDetail() {
         invalidateKeys={[['admin-article-detail', articleId]]}
       />
 
+      <WwjmrdPublishDialog
+        articleId={wwjmrdPublish?.id ?? null}
+        mode={wwjmrdPublish?.mode}
+        onClose={() => setWwjmrdPublish(null)}
+        onConfirm={(_id, mode) => publishToWwjmrdMutation.mutate(mode)}
+      />
+
       {/* Publish Dialog */}
       <Dialog open={isPublishDialogOpen} onOpenChange={setIsPublishDialogOpen}>
         <DialogContent className="glass-card-strong">
           <DialogHeader>
             <DialogTitle className="gradient-text">Publish Article & Generate Certificate</DialogTitle>
-            <DialogDescription>Enter the publication details for the certificate</DialogDescription>
+            <DialogDescription>These details were filled in from the article. Check them, correct anything if needed, then confirm to publish and create the author e-certificate.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -1535,7 +1544,7 @@ export default function AdminArticleDetail() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="publishedLink">Published Article Link (optional)</Label>
+              <Label htmlFor="publishedLink">Abstract Page Link (optional)</Label>
               <Input id="publishedLink" placeholder="e.g., https://wwjmrd.com/vol11/issue12/article-1" value={publishDetails.publishedLink} onChange={(e) => setPublishDetails(prev => ({ ...prev, publishedLink: e.target.value }))} className="glass-input" />
             </div>
           </div>

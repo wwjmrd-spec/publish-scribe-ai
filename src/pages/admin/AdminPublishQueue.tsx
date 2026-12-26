@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { publishArticleToWwjmrd } from '@/lib/publishToWwjmrd';
+import { WwjmrdPublishDialog } from '@/components/admin/WwjmrdPublishDialog';
 import { resolveEdgeFunctionError } from '@/lib/edgeFunctionError';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { GlassCard } from '@/components/layout/GlassCard';
@@ -22,6 +23,7 @@ import { Plus, Trash2, CheckCircle, Search, FileText, ClipboardList, Globe, Refr
 export default function AdminPublishQueue() {
   const qc = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
+  const [wwjmrdPublish, setWwjmrdPublish] = useState<{ id: string; mode?: 'update' } | null>(null);
   const [search, setSearch] = useState('');
 
   const { data: queue = [], isLoading } = useQuery({
@@ -230,8 +232,7 @@ export default function AdminPublishQueue() {
                       variant="outline"
                       className="gap-1 text-green-400 border-green-500/30 hover:text-green-300"
                       onClick={() => {
-                        if (confirm('Publish this article to WWJMRD now? This will POST article data to wwjmrd.com.'))
-                          publishToWwjmrdMutation.mutate({ id: a.id });
+                        setWwjmrdPublish({ id: a.id });
                       }}
                       disabled={publishToWwjmrdMutation.isPending}
                     >
@@ -243,8 +244,7 @@ export default function AdminPublishQueue() {
                         variant="outline"
                         className="gap-1 text-blue-400 border-blue-500/30 hover:text-blue-300"
                         onClick={() => {
-                          if (confirm('Update this article on WWJMRD with the latest PDF and details?'))
-                            publishToWwjmrdMutation.mutate({ id: a.id, mode: 'update' });
+                          setWwjmrdPublish({ id: a.id, mode: 'update' });
                         }}
                         disabled={publishToWwjmrdMutation.isPending}
                       >
@@ -279,6 +279,12 @@ export default function AdminPublishQueue() {
           )}
         </GlassCard>
       </div>
+      <WwjmrdPublishDialog
+        articleId={wwjmrdPublish?.id ?? null}
+        mode={wwjmrdPublish?.mode}
+        onClose={() => setWwjmrdPublish(null)}
+        onConfirm={(id, mode) => publishToWwjmrdMutation.mutate({ id, mode })}
+      />
     </DashboardLayout>
   );
 }

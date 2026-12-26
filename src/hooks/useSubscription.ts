@@ -18,8 +18,9 @@ export interface SubscriptionInfo {
 }
 
 const FREE_REVIEW_LIMIT = 2; // 2 lifetime free review-report downloads across all articles.
-const PRO_REVIEW_LIMIT = 10; // 10 review reports per calendar month for Pro
-const PRO_COAUTHOR_LIMIT = 4; // per calendar month
+// Pro plan: unlimited review reports and co-author certificates.
+const PRO_REVIEW_LIMIT = Infinity;
+const PRO_COAUTHOR_LIMIT = Infinity;
 
 function getCurrentMonth() {
   const now = new Date();

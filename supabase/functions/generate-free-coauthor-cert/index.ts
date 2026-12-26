@@ -9,7 +9,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const PRO_COAUTHOR_LIMIT = 4;
 
 function getCurrentMonth(): string {
   const now = new Date();
@@ -281,19 +280,7 @@ serve(async (req) => {
         throw new Error("Pro subscription has expired");
       }
 
-      // Check monthly usage
-      const currentMonth = getCurrentMonth();
-      const { data: usage } = await serviceClient
-        .from("plan_usage")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("usage_month", currentMonth)
-        .maybeSingle();
-
-      const coauthorCertsUsed = usage?.coauthor_certs_used ?? 0;
-      if (coauthorCertsUsed >= PRO_COAUTHOR_LIMIT) {
-        throw new Error("Monthly co-author certificate limit reached");
-      }
+      // Pro plan: unlimited co-author certificates (usage is still counted below).
     }
 
     // Verify article belongs to user and is published

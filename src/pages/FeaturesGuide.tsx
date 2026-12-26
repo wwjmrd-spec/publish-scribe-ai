@@ -93,12 +93,12 @@ const features: Feature[] = [
   {
     icon: Crown,
     title: "Pro Plan — Do More, Pay Less",
-    tagline: "Discounted fees, free certificates, 10 review reports/month, and co-author editing.",
+    tagline: "4 free short articles a month, every 4th longer article free, unlimited review reports and co-author certificates.",
     color: "from-amber-500/20 to-yellow-500/20",
     steps: [
       { n: 1, text: "Open Subscription from the sidebar." },
       { n: 2, text: "Choose Pro (auto-pay via Razorpay or PayPal)." },
-      { n: 3, text: "Instantly unlock lower publication fees, 10 review reports/month and free co-author certificates." },
+      { n: 3, text: "Publish 4 short articles (up to 4 pages) free every month paying only the DOI fee, get every 4th longer article free, and enjoy unlimited review reports and co-author certificates." },
       { n: 4, text: "Edit author & co-author details anytime (Pro-only feature)." },
     ],
     cta: { label: "See Pro Plan", href: "/author/subscription" },

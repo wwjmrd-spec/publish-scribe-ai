@@ -12,13 +12,12 @@ export function PlanLimitsCard() {
 
   if (isLoading) return null;
 
-  const reportPercent = subscription.reviewReportsLimit > 0
+  const isPro = subscription.plan === 'pro';
+  const reportPercent = isPro ? 100 : subscription.reviewReportsLimit > 0
     ? Math.min((subscription.reviewReportsUsed / subscription.reviewReportsLimit) * 100, 100)
     : 0;
 
-  const certPercent = subscription.coauthorCertsLimit > 0
-    ? Math.min((subscription.coauthorCertsUsed / subscription.coauthorCertsLimit) * 100, 100)
-    : 0;
+  const certPercent = isPro ? 100 : 0;
 
   return (
     <GlassCard className="hover-glow-purple">
@@ -50,8 +49,7 @@ export function PlanLimitsCard() {
               <span>Review Reports</span>
             </div>
             <span className="font-medium">
-              {subscription.reviewReportsUsed}/{subscription.reviewReportsLimit}
-              {subscription.plan === 'free' ? ' (lifetime free)' : ' (monthly)'}
+              {isPro ? 'Unlimited' : `${subscription.reviewReportsUsed}/${subscription.reviewReportsLimit} (lifetime free)`}
             </span>
           </div>
           <Progress value={reportPercent} className="h-2" />
@@ -66,7 +64,7 @@ export function PlanLimitsCard() {
             </div>
             <span className="font-medium">
               {subscription.plan === 'pro'
-                ? `${subscription.coauthorCertsUsed}/${subscription.coauthorCertsLimit} (monthly)`
+                ? 'Unlimited'
                 : 'Pro only'}
             </span>
           </div>

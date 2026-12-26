@@ -306,7 +306,7 @@ serve(async (req) => {
             .insert({
               user_id: userId,
               title: 'Pro Plan Activated! 🎉',
-              message: `Your Pro subscription is now active until ${expiresAt.toLocaleDateString()}. Enjoy 5 review reports and 4 co-author certificates per month!`,
+              message: `Your Pro subscription is now active until ${expiresAt.toLocaleDateString()}. Enjoy 4 short articles (up to 4 pages) free every month with only the DOI fee, every 4th longer article free, unlimited review reports and co-author certificates!`,
               type: 'success',
             });
 

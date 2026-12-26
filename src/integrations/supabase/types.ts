@@ -646,6 +646,8 @@ export type Database = {
           formatting_status: string | null
           formatting_suggestions: Json | null
           free_review_report_downloaded: boolean
+          galley_deadline_extended_at: string | null
+          galley_last_reminder_at: string | null
           galley_proof_consent: boolean | null
           galley_proof_deadline: string | null
           galley_proof_pdf_url: string | null
@@ -655,6 +657,8 @@ export type Database = {
           galley_proof_word_url: string | null
           id: string
           in_publish_queue: boolean
+          inactivity_warning_sent_at: string | null
+          inactivity_warning_status: string | null
           include_author_emails: boolean
           issue: string | null
           keywords: string[] | null
@@ -740,6 +744,8 @@ export type Database = {
           formatting_status?: string | null
           formatting_suggestions?: Json | null
           free_review_report_downloaded?: boolean
+          galley_deadline_extended_at?: string | null
+          galley_last_reminder_at?: string | null
           galley_proof_consent?: boolean | null
           galley_proof_deadline?: string | null
           galley_proof_pdf_url?: string | null
@@ -749,6 +755,8 @@ export type Database = {
           galley_proof_word_url?: string | null
           id?: string
           in_publish_queue?: boolean
+          inactivity_warning_sent_at?: string | null
+          inactivity_warning_status?: string | null
           include_author_emails?: boolean
           issue?: string | null
           keywords?: string[] | null
@@ -833,6 +841,8 @@ export type Database = {
           formatting_status?: string | null
           formatting_suggestions?: Json | null
           free_review_report_downloaded?: boolean
+          galley_deadline_extended_at?: string | null
+          galley_last_reminder_at?: string | null
           galley_proof_consent?: boolean | null
           galley_proof_deadline?: string | null
           galley_proof_pdf_url?: string | null
@@ -842,6 +852,8 @@ export type Database = {
           galley_proof_word_url?: string | null
           id?: string
           in_publish_queue?: boolean
+          inactivity_warning_sent_at?: string | null
+          inactivity_warning_status?: string | null
           include_author_emails?: boolean
           issue?: string | null
           keywords?: string[] | null
@@ -2038,6 +2050,56 @@ export type Database = {
           },
         ]
       }
+      plan_article_benefits: {
+        Row: {
+          article_id: string
+          created_at: string
+          id: string
+          kind: string
+          payment_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          payment_id?: string | null
+          user_id: string
+        }
+        Update: {
+          article_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          payment_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_article_benefits_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: true
+            referencedRelation: "articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_article_benefits_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: true
+            referencedRelation: "published_articles_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_article_benefits_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plan_usage: {
         Row: {
           coauthor_certs_used: number
@@ -2915,6 +2977,10 @@ export type Database = {
       }
       claim_fast_track_payment: { Args: { _article_id: string }; Returns: Json }
       compute_article_doi: { Args: { ref: string }; Returns: string }
+      extend_galley_deadline: {
+        Args: { p_article_id: string; p_date: string }
+        Returns: string
+      }
       get_article_submission_quota: {
         Args: { _user_id?: string }
         Returns: {

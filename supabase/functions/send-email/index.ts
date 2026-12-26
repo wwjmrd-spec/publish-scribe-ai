@@ -624,8 +624,10 @@ const getUpgradeToProTemplate = (data: EmailRequest["data"]): string => {
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="#1a2340" style="background-color:#1a2340; border-radius:8px; margin:20px 0;">
       <tr><td style="padding:20px;">
         <p style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif; font-size:16px; font-weight:600; color:#ffffff; margin:0 0 12px;">Pro Plan Benefits:</p>
-        ${emailFeatureItem('📊 <strong style="color:#ffffff;">5 review report downloads</strong> per month')}
-        ${emailFeatureItem('👥 <strong style="color:#ffffff;">4 co-author certificates</strong> per month')}
+        ${emailFeatureItem('📄 <strong style="color:#ffffff;">4 short articles (up to 4 pages) published free</strong> every month – pay only the DOI fee')}
+        ${emailFeatureItem('🎁 <strong style="color:#ffffff;">Every 4th longer article</strong> published free')}
+        ${emailFeatureItem('📊 <strong style="color:#ffffff;">Unlimited review report downloads</strong>')}
+        ${emailFeatureItem('👥 <strong style="color:#ffffff;">Unlimited co-author e-certificates</strong>')}
         ${emailFeatureItem('🔄 Monthly limit resets automatically')}
         ${emailFeatureItem('⚡ Priority support and features')}
       </td></tr>

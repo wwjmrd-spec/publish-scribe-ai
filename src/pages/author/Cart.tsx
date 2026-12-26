@@ -18,6 +18,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { queryTimeout } from '@/lib/queryTimeout';
 import { useSearchParams } from 'react-router-dom';
 import {
+  feePageCount, isFreeBenefit, nextPlanBenefit, planBenefitState, subscriptionPeriodStart,
+  type PlanBenefitKind,
+} from '../../../supabase/functions/_shared/planBenefits';
+import {
   ShoppingCart,
   FileText,
   Tag,
@@ -129,7 +133,7 @@ export default function Cart() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('articles')
-        .select('id, title, reference_number, created_at, status, publication_type, page_count, doi_paid')
+        .select('id, title, reference_number, created_at, status, publication_type, page_count, author_declared_page_count, detected_page_count, doi_paid')
         .eq('author_id', user?.id)
         // Authors may pay the publication fee at any pre-payment stage.
         .in('status', ['submitted', 'under_review', 'ai_review_generated', 'revision_requested', 'revised_submitted', 'revised_review_generated', 'manuscript_accepted', 'pending_fee'])
@@ -154,6 +158,27 @@ export default function Cart() {
       if (error) throw error;
       return data;
     },
+  });
+
+  // Pro plan article benefits already used (free short articles this month, longer articles counted).
+  const { data: planCtx } = useQuery({
+    queryKey: ['plan-benefit-context', user?.id],
+    queryFn: async () => {
+      const { data: sub, error: subError } = await supabase
+        .from('user_subscriptions')
+        .select('starts_at, expires_at')
+        .eq('user_id', user!.id).eq('is_active', true).eq('plan_type', 'pro')
+        .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+      if (subError) throw subError;
+      if (!sub || (sub.expires_at && new Date(sub.expires_at) <= new Date())) return { startsAt: null, rows: [] };
+      const { data: rows, error } = await supabase
+        .from('plan_article_benefits' as any)
+        .select('kind, created_at')
+        .eq('user_id', user!.id);
+      if (error) throw error;
+      return { startsAt: sub.starts_at as string, rows: (rows || []) as unknown as { kind: string; created_at: string }[] };
+    },
+    enabled: !!user?.id && subscription.plan === 'pro',
   });
 
   // Track cart visit
@@ -325,9 +350,33 @@ export default function Cart() {
     });
   }, [cartItems, subscription.plan]);
 
+  /**
+   * Pro plan benefit for each article: selected articles in the order they are
+   * sent to checkout (the server prices them in the same order), then what each
+   * unselected article would get if it were added next.
+   */
+  const planBenefits = useMemo(() => {
+    const out: Record<string, PlanBenefitKind | null> = {};
+    const startsAt = (planCtx as any)?.startsAt as string | null | undefined;
+    if (subscription.plan !== 'pro' || !startsAt) return out;
+    const state = planBenefitState((planCtx as any).rows || [], subscriptionPeriodStart(startsAt));
+    const byId = new Map((pendingArticles || []).map((a) => [a.id, a]));
+    for (const id of selectedArticles) {
+      const a = byId.get(id);
+      if (a) out[id] = nextPlanBenefit(feePageCount(a as any), state);
+    }
+    for (const a of pendingArticles || []) {
+      if (!(a.id in out)) out[a.id] = nextPlanBenefit(feePageCount(a as any), { ...state });
+    }
+    return out;
+  }, [planCtx, subscription.plan, pendingArticles, selectedArticles]);
+
+  const isPlanFree = React.useCallback((id: string) => isFreeBenefit(planBenefits[id] ?? null), [planBenefits]);
+  const chargedArticleIds = useMemo(() => selectedArticles.filter((id) => !isPlanFree(id)), [selectedArticles, isPlanFree]);
+
   const articleSubtotal = useMemo(() => {
-    return selectedArticles.length * feePerArticle;
-  }, [selectedArticles.length, feePerArticle]);
+    return chargedArticleIds.length * feePerArticle;
+  }, [chargedArticleIds.length, feePerArticle]);
 
   // DOI selection is independent of publication-fee selection.
   const doiSubtotal = useMemo(() => {
@@ -403,7 +452,7 @@ export default function Cart() {
       const parts = parseAppliesTo(appliesTo);
       const eligibleIds = eligibleArticleIdsFor(positionLimit, specificIds);
       return parts.reduce((sum, p) => {
-        if (p === 'article_fee') return sum + eligibleIds.filter((id) => selectedArticles.includes(id)).length * feePerArticle;
+        if (p === 'article_fee') return sum + eligibleIds.filter((id) => chargedArticleIds.includes(id)).length * feePerArticle;
         if (p === 'doi') {
           const doiCount = eligibleIds.filter((id) => doiArticles.includes(id)).length;
           const cartDoi = validCartItems.filter((i) => i.type === 'doi' || i.type === 'legacy_doi').length;
@@ -414,7 +463,7 @@ export default function Cart() {
         return sum + (categoryTotals[p] ?? 0);
       }, 0);
     },
-    [eligibleArticleIdsFor, selectedArticles, feePerArticle, doiArticles, doiFee, validCartItems, categoryTotals],
+    [eligibleArticleIdsFor, chargedArticleIds, feePerArticle, doiArticles, doiFee, validCartItems, categoryTotals],
   );
 
   const discountBase = useMemo(() => {
@@ -433,6 +482,18 @@ export default function Cart() {
 
   const total = subtotal - discountAmountValue;
   const totalItemCount = selectedArticles.length + doiArticles.length + validCartItems.length;
+
+  // A short article is free with Pro only together with its DOI fee.
+  const planDoiMissing = useMemo(() => selectedArticles.filter((id) => {
+    if (planBenefits[id] !== 'short_free') return false;
+    const a = (pendingArticles || []).find((x) => x.id === id) as any;
+    return !a?.doi_paid && !doiArticles.includes(id) && !validCartItems.some((i) => i.type === 'doi' && i.articleId === id);
+  }), [selectedArticles, planBenefits, pendingArticles, doiArticles, validCartItems]);
+
+  // Nothing to pay: only plan-free articles are selected.
+  const isPlanClaim = selectedArticles.length > 0 && chargedArticleIds.length === 0
+    && doiArticles.length === 0 && validCartItems.length === 0 && planDoiMissing.length === 0;
+  const [claiming, setClaiming] = useState(false);
 
   // Old-price savings for each selected article (publication fee + its DOI add-on).
   const oldPriceSavings = useMemo(() => {
@@ -454,11 +515,17 @@ export default function Cart() {
   const totalSaving = oldPriceSavings.reduce((sum, a) => sum + a.saving, 0);
 
   const toggleArticle = (articleId: string) => {
+    const adding = !selectedArticles.includes(articleId);
     setSelectedArticles((prev) =>
       prev.includes(articleId)
         ? prev.filter((id) => id !== articleId)
         : [...prev, articleId]
     );
+    // Free short article with Pro: the DOI fee is the only charge, so tick it.
+    const a = (pendingArticles || []).find((x) => x.id === articleId) as any;
+    if (adding && planBenefits[articleId] === 'short_free' && a && !a.doi_paid) {
+      setDoiArticles((prev) => (prev.includes(articleId) ? prev : [...prev, articleId]));
+    }
   };
 
   const selectAll = () => {
@@ -621,6 +688,31 @@ export default function Cart() {
       return;
     }
 
+    if (planDoiMissing.length > 0) {
+      toast({ title: 'DOI fee required', description: 'With the Pro plan a short article is published free and only the DOI fee is paid. Please tick "Add DOI" for it.', variant: 'destructive' });
+      return;
+    }
+
+    if (isPlanClaim) {
+      setClaiming(true);
+      try {
+        const { data, error } = await supabase.functions.invoke('claim-plan-article', {
+          body: { articleIds: selectedArticles, currency },
+        });
+        if (error) throw error;
+        if (data?.error) throw new Error(typeof data.error === 'string' ? data.error : 'Could not publish with your plan');
+        toast({ title: 'Published free with your Pro plan', description: 'No payment was needed. Your article has moved to the next stage.' });
+        queryClient.invalidateQueries({ queryKey: ['pending-articles'] });
+        queryClient.invalidateQueries({ queryKey: ['plan-benefit-context'] });
+        setSelectedArticles([]);
+      } catch (error) {
+        toast({ title: 'Could not publish with your plan', description: error instanceof Error ? error.message : 'Please try again', variant: 'destructive' });
+      } finally {
+        setClaiming(false);
+      }
+      return;
+    }
+
     if (paymentMethod === 'razorpay' && !razorpayLoaded) {
       toast({ title: 'Loading payment gateway', description: 'Please wait a moment and try again.' });
       return;
@@ -655,7 +747,7 @@ export default function Cart() {
           article_reference: art?.reference_number || '',
           payment_gateway: paymentMethod,
           currency,
-          amount: feePerArticle,
+          amount: isPlanFree(artId) ? 0 : feePerArticle,
         });
       }
       for (const item of validCartItems) {
@@ -688,6 +780,7 @@ export default function Cart() {
       queryClient.invalidateQueries({ queryKey: ['user-subscription'] });
       queryClient.invalidateQueries({ queryKey: ['published-articles'] });
       queryClient.invalidateQueries({ queryKey: ['plan-usage'] });
+      queryClient.invalidateQueries({ queryKey: ['plan-benefit-context'] });
       setSelectedArticles([]);
       setDoiArticles([]);
       setAppliedDiscount(null);
@@ -983,8 +1076,21 @@ export default function Cart() {
                           <p className="font-medium text-sm sm:text-base line-clamp-2 sm:truncate">{article.title}</p>
                           <div className="flex items-center justify-between gap-2 mt-1">
                             <p className="text-xs sm:text-sm text-muted-foreground">{article.reference_number}</p>
-                            <PriceTag settings={fees as any} feeKey={(preferredCurrency === 'USDT' ? 'usdt_fee' : useIndianFees ? 'indian_fee' : 'international_fee')} price={feePerArticle} symbol={currencySymbol} className="font-semibold text-sm sm:text-base shrink-0" />
+                            {isPlanFree(article.id) ? (
+                              <span className="shrink-0 text-right">
+                                <span className="text-xs text-muted-foreground line-through mr-2">{currencySymbol}{feePerArticle.toLocaleString()}</span>
+                                <span className="font-semibold text-sm sm:text-base text-emerald-400">Free with Pro</span>
+                              </span>
+                            ) : (
+                              <PriceTag settings={fees as any} feeKey={(preferredCurrency === 'USDT' ? 'usdt_fee' : useIndianFees ? 'indian_fee' : 'international_fee')} price={feePerArticle} symbol={currencySymbol} className="font-semibold text-sm sm:text-base shrink-0" />
+                            )}
                           </div>
+                          {planBenefits[article.id] === 'short_free' && !(article as any).doi_paid && (
+                            <p className="mt-1 text-xs text-emerald-400">Pro plan: publication is free for this short article — only the DOI fee is paid.</p>
+                          )}
+                          {planBenefits[article.id] === 'long_free' && (
+                            <p className="mt-1 text-xs text-emerald-400">Pro plan: this is your 4th longer article, so it is free.</p>
+                          )}
                           {!(article as any).doi_paid && (
                             <label
                               className="mt-2 flex items-center gap-2 text-xs sm:text-sm cursor-pointer"
@@ -1231,14 +1337,24 @@ export default function Cart() {
                     </label>
                   </div>
 
+                  {planDoiMissing.length > 0 && (
+                    <p className="text-xs text-amber-400">
+                      Tick "Add DOI" for the article that is free with your Pro plan — the DOI fee is the only charge for it.
+                    </p>
+                  )}
+
                   {/* Payment Button */}
                   <Button
                     className={`w-full ${preferredCurrency === 'USDT' ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'gradient-primary hover:shadow-[0_0_30px_hsl(var(--primary)/0.5)]'}`}
                     size="lg"
-                    disabled={totalItemCount === 0 || isProcessing || !policyAccepted}
+                    disabled={totalItemCount === 0 || isProcessing || claiming || !policyAccepted || planDoiMissing.length > 0}
                     onClick={handlePayment}
                   >
-                    {isProcessing ? (
+                    {isPlanClaim ? (
+                      claiming
+                        ? <><Loader2 className="w-5 h-5 mr-2 animate-spin" />Publishing...</>
+                        : <><Crown className="w-5 h-5 mr-2" />Publish free with Pro plan</>
+                    ) : isProcessing ? (
                       <><Loader2 className="w-5 h-5 mr-2 animate-spin" />Processing...</>
                     ) : preferredCurrency === 'USDT' ? (
                       <><span className="text-lg mr-2">₮</span>Pay with USDT</>

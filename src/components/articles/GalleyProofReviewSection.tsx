@@ -19,6 +19,7 @@ import {
 import { ArticleContentEditor } from '@/components/admin/ArticleContentEditor';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { queryTimeout } from '@/lib/queryTimeout';
+import { GalleyDeadlineExtender } from './GalleyDeadlineExtender';
 
 interface GalleyProofReviewSectionProps {
   article: any;
@@ -237,6 +238,23 @@ export function GalleyProofReviewSection({ article }: GalleyProofReviewSectionPr
               })}
               {isExpired && ' (expired — you can still submit)'}
             </span>
+          </div>
+        )}
+
+        {deadline && galleyStatus === 'sent' && !submitted && (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              You will get a reminder every day until the deadline. If we receive no correction by the deadline,
+              the galley proof is considered approved for publication.
+            </p>
+            {!isExpired && (
+              <GalleyDeadlineExtender
+                articleId={article.id}
+                sentAt={(article as any).galley_proof_sent_at}
+                deadline={deadline}
+                extended={!!(article as any).galley_deadline_extended_at}
+              />
+            )}
           </div>
         )}
 

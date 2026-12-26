@@ -174,9 +174,8 @@ serve(async (req) => {
 
       // Server-side quota enforcement (authors only; admins bypass quota but still count).
       //   Free plan  -> 1 free review-report download PER ARTICLE. After that, Rs 100/download.
-      //   Pro plan   -> 10 review-report downloads per calendar month. No per-article limit.
+      //   Pro plan   -> unlimited review-report downloads.
       if (!isAdmin) {
-        const PRO_LIMIT = 10;
 
         const { data: sub } = await supabase
           .from("user_subscriptions")
@@ -191,26 +190,7 @@ serve(async (req) => {
           (!sub.expires_at || new Date(sub.expires_at) > new Date());
 
         if (isPro) {
-          const limit = sub?.review_reports_grant ?? PRO_LIMIT;
-
-          const { data: periodRow } = await supabase
-            .from("plan_usage")
-            .select("review_reports_used")
-            .eq("user_id", userId)
-            .eq("usage_month", periodKey)
-            .maybeSingle();
-          const used = periodRow?.review_reports_used ?? 0;
-
-          if (used >= limit) {
-            return new Response(
-              JSON.stringify({
-                error: `Monthly limit reached (${limit} review reports/month).`,
-                quotaExceeded: true,
-              }),
-              { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-            );
-          }
-
+          // Pro plan: unlimited review reports (usage is still counted for the admin view).
           await supabase.rpc("increment_plan_usage", {
             p_user_id: userId,
             p_field: "review_reports_used",

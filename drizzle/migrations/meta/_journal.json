@@ -176,6 +176,13 @@
       "when": 1796211943161,
       "tag": "0024_author_login_offer_read_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798314128513,
+      "tag": "0025_plan_benefits_galley_inactivity",
+      "breakpoints": true
     }
   ]
 }

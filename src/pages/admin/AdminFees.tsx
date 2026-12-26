@@ -412,7 +412,7 @@ export default function AdminFees() {
           </div>
           <div className="mt-4 p-3 rounded-lg bg-muted/50">
             <p className="text-sm text-muted-foreground">
-              <strong>Pro plan includes:</strong> 5 review report downloads/month, 4 co-author certificates/month. Valid for 1 month.
+              <strong>Pro plan includes:</strong> 4 short articles (up to 4 pages) free every month with only the DOI fee, every 4th longer article free, unlimited review reports and co-author e-certificates. Valid for 1 month.
             </p>
           </div>
         </GlassCard>
@@ -498,7 +498,7 @@ export default function AdminFees() {
                 <li>• Indian authors pay in INR via Razorpay</li>
                 <li>• International authors pay in USD via PayPal or Razorpay</li>
                 <li>• International authors can also pay in USDT via Binance (manual verification)</li>
-                <li>• Pro plan gives authors 5 review reports and 4 co-author certificates per month</li>
+                <li>• Pro plan gives authors 4 free short articles a month (DOI fee only), every 4th longer article free, and unlimited review reports and co-author certificates</li>
                 <li>• Free plan allows 2 review report downloads per month</li>
               </ul>
             </div>

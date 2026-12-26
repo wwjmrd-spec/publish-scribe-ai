@@ -297,7 +297,7 @@ export default function Certificates() {
                         <h4 className="font-medium">Co-Author Certificates</h4>
                         {subscription.plan === 'pro' && (
                           <span className="text-xs px-2 py-0.5 rounded-full bg-primary/20 text-primary">
-                            {subscription.coauthorCertsUsed}/{subscription.coauthorCertsLimit} free used
+                            Unlimited free with Pro
                           </span>
                         )}
                       </div>

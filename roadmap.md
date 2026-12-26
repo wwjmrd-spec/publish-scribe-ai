@@ -53,3 +53,9 @@
 - [x] Fix notification audience pagination and automatic refresh; verified 1,383 authors plus 305 unique additional co-author emails.
 - [x] Add durable broadcast progress, filtered recipient results and provider-confirmed Resend delivery/bounce reporting; single-admin test accepted and confirmed delivered. Other providers remain unconfirmed.
 - [x] Add banner upload, email preview/test and shared glass-inspired email theme; desktop/mobile verified, ten tests pass; no author mass mailing or app publication.
+
+- [x] Inactive-article warning (older than 2 months; reject after 2 days without response, record kept), admin switch off by default.
+- [x] Pro plan replaced: Rs 250/$5 per month, 4 free short articles (up to 4 pages, DOI only), every 4th longer article free, unlimited review reports and co-author certificates; plan page updated.
+- [x] Galley proof daily reminders, author deadline extension, automatic approval at the deadline.
+- [x] Publish to WWJMRD: page-number check with carry-forward from the last published article of the month.
+- [x] Publish popup pre-filled with publication details and abstract-page link.
