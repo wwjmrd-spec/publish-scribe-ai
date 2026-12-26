@@ -3,9 +3,10 @@
 // amounts and discounts are never trusted.
 
 import {
-  feePageCount, isFreeBenefit, nextPlanBenefit, planBenefitState, subscriptionPeriodStart,
+  isFreeBenefit, nextPlanBenefit, planBenefitState, planPageCount, subscriptionPeriodStart,
   type PlanBenefitKind, type PlanBenefitState,
 } from "./planBenefits.ts";
+import { countServerPages } from "./serverPageCount.ts";
 
 export type PayCurrency = "INR" | "USD" | "USDT";
 
@@ -103,7 +104,11 @@ export async function priceCart(
   rawItems: unknown,
   currency: PayCurrency,
   discountCode?: string | null,
-  opts: { allowZeroTotal?: boolean } = {},
+  opts: {
+    allowZeroTotal?: boolean;
+    /** Server-side page counter (injected in tests). */
+    countPages?: (sb: any, documentUrl: string | null) => Promise<number | null>;
+  } = {},
 ) {
   const items = sanitizeItems(rawItems);
   const { data: fees } = await sb.from("publication_fees").select("*").limit(1).maybeSingle();
@@ -120,7 +125,23 @@ export async function priceCart(
       .order("starts_at", { ascending: false }).limit(1).maybeSingle();
     if (sub && (!sub.expires_at || new Date(sub.expires_at) > new Date())) {
       const { data: used } = await sb.from("plan_article_benefits").select("kind, created_at").eq("user_id", userId);
-      planState = planBenefitState(used || [], subscriptionPeriodStart(sub.starts_at));
+      // Benefits held by the author's other open orders count too, so several
+      // unpaid orders cannot each claim the same free article. Unpaid orders
+      // stop counting after an hour; orders under review count for a week.
+      const inCart = new Set(items.map((i) => i.articleId).filter(Boolean));
+      const { data: open } = await sb.from("payments").select("payment_status, payment_items, created_at")
+        .eq("user_id", userId).in("payment_status", ["pending", "under_review"])
+        .gte("created_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
+      const held: { kind: string; created_at: string }[] = [];
+      for (const p of open || []) {
+        if (p.payment_status === "pending" && Date.now() - new Date(p.created_at).getTime() > 60 * 60 * 1000) continue;
+        for (const it of Array.isArray(p.payment_items) ? p.payment_items : []) {
+          if (it?.type === "article_fee" && it.plan_benefit && it.articleId && !inCart.has(it.articleId)) {
+            held.push({ kind: String(it.plan_benefit), created_at: new Date().toISOString() });
+          }
+        }
+      }
+      planState = planBenefitState([...(used || []), ...held], subscriptionPeriodStart(sub.starts_at));
     }
   }
 
@@ -136,15 +157,31 @@ export async function priceCart(
         price = feeFor(fees, "fee", currency);
         if (item.articleId) {
           const { data: art } = await sb.from("articles")
-            .select("id, author_id, status, doi_paid, page_count, author_declared_page_count, detected_page_count")
+            .select("id, author_id, status, document_url, server_page_count, page_count, author_declared_page_count, detected_page_count")
             .eq("id", item.articleId).eq("author_id", userId).maybeSingle();
           if (!art) throw new Error("Article not found or not yours");
           if (!PAYABLE_ARTICLE_STATUSES.includes(art.status)) throw new Error("This article fee is not payable");
           if (planState) {
-            planBenefit = nextPlanBenefit(feePageCount(art), planState);
+            // Only a page count measured by the server can make an article "short".
+            if (!(Number(art.server_page_count) > 0)) {
+              const counted = await (opts.countPages ?? countServerPages)(sb, art.document_url ?? null);
+              if (counted) {
+                art.server_page_count = counted;
+                await sb.from("articles").update({ server_page_count: counted }).eq("id", art.id);
+              }
+            }
+            planBenefit = nextPlanBenefit(planPageCount(art), planState);
             if (planBenefit === "short_free") {
               const doiInCart = items.some((i) => i.type === "doi" && i.articleId === item.articleId);
-              if (!art.doi_paid && !doiInCart) {
+              // The DOI must be in this cart or in a successful payment, not just flagged.
+              let doiPaid = false;
+              if (!doiInCart) {
+                const { data: paid } = await sb.from("payments").select("id")
+                  .eq("user_id", userId).eq("payment_status", "success")
+                  .contains("payment_items", [{ type: "doi", articleId: item.articleId }]).limit(1);
+                doiPaid = Array.isArray(paid) && paid.length > 0;
+              }
+              if (!doiPaid && !doiInCart) {
                 throw new Error("With your Pro plan this article is published free and only the DOI fee is paid. Please open your Cart and tick Add DOI for it.");
               }
             }

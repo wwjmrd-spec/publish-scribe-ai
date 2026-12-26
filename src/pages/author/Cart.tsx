@@ -18,7 +18,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { queryTimeout } from '@/lib/queryTimeout';
 import { useSearchParams } from 'react-router-dom';
 import {
-  feePageCount, isFreeBenefit, nextPlanBenefit, planBenefitState, subscriptionPeriodStart,
+  isFreeBenefit, nextPlanBenefit, planBenefitState, planPageCount, subscriptionPeriodStart,
   type PlanBenefitKind,
 } from '../../../supabase/functions/_shared/planBenefits';
 import {
@@ -133,7 +133,7 @@ export default function Cart() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('articles')
-        .select('id, title, reference_number, created_at, status, publication_type, page_count, author_declared_page_count, detected_page_count, doi_paid')
+        .select('id, title, reference_number, created_at, status, publication_type, page_count, author_declared_page_count, detected_page_count, server_page_count, doi_paid')
         .eq('author_id', user?.id)
         // Authors may pay the publication fee at any pre-payment stage.
         .in('status', ['submitted', 'under_review', 'ai_review_generated', 'revision_requested', 'revised_submitted', 'revised_review_generated', 'manuscript_accepted', 'pending_fee'])
@@ -363,10 +363,10 @@ export default function Cart() {
     const byId = new Map((pendingArticles || []).map((a) => [a.id, a]));
     for (const id of selectedArticles) {
       const a = byId.get(id);
-      if (a) out[id] = nextPlanBenefit(feePageCount(a as any), state);
+      if (a) out[id] = nextPlanBenefit(planPageCount(a as any), state);
     }
     for (const a of pendingArticles || []) {
-      if (!(a.id in out)) out[a.id] = nextPlanBenefit(feePageCount(a as any), { ...state });
+      if (!(a.id in out)) out[a.id] = nextPlanBenefit(planPageCount(a as any), { ...state });
     }
     return out;
   }, [planCtx, subscription.plan, pendingArticles, selectedArticles]);
@@ -803,6 +803,8 @@ export default function Cart() {
       }
     } catch (error) {
       console.error('Payment error:', error);
+      // The server may have just measured the article's pages; refresh what the cart shows.
+      queryClient.invalidateQueries({ queryKey: ['pending-articles'] });
       toast({
         title: 'Payment failed',
         description: error instanceof Error ? error.message : 'An error occurred',

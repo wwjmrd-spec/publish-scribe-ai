@@ -102,6 +102,9 @@ serve(async (req) => {
       galley_proof_status: "sent",
       galley_proof_sent_at: new Date().toISOString(),
       galley_proof_consent: false,
+      // A newly sent proof starts its own reminder/extension cycle.
+      galley_last_reminder_at: null,
+      galley_deadline_extended_at: null,
       galley_proof_revision_url: null,
       author_revision_html: null,
       author_revision_submitted_at: null,

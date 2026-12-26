@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3.23.8";
 import { priceCart } from "../_shared/pricing.ts";
+import { PLAN_LONG_CYCLE, PLAN_SHORT_FREE_PER_MONTH, subscriptionPeriodStart } from "../_shared/planBenefits.ts";
 
 const Body = z.object({
   articleIds: z.array(z.string().uuid()).min(1).max(20),
@@ -53,6 +54,23 @@ Deno.serve(async (req) => {
       payment_items: priced.paymentItems,
     }).select("id").single();
     if (payErr) throw payErr;
+
+    // Re-count after recording: two claims made at the same moment must not
+    // both keep a free article. This removes only the rows this call created.
+    const { data: sub } = await sb.from("user_subscriptions").select("starts_at")
+      .eq("user_id", userId).eq("is_active", true).eq("plan_type", "pro")
+      .order("starts_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: recorded } = await sb.from("plan_article_benefits").select("kind, created_at").eq("user_id", userId);
+    const rows = recorded || [];
+    const periodStart = subscriptionPeriodStart(sub?.starts_at ?? new Date());
+    const shortUsed = rows.filter((r: any) => r.kind === "short_free" && new Date(r.created_at) >= periodStart).length;
+    const longAll = rows.filter((r: any) => r.kind === "long_paid" || r.kind === "long_free").length;
+    const longFree = rows.filter((r: any) => r.kind === "long_free").length;
+    if (shortUsed > PLAN_SHORT_FREE_PER_MONTH || longFree > Math.floor(longAll / PLAN_LONG_CYCLE)) {
+      await sb.from("plan_article_benefits").delete().eq("payment_id", payment.id);
+      await sb.from("payments").delete().eq("id", payment.id);
+      return json({ error: "Your plan allowance changed while this was processed. Please try again." }, 409);
+    }
 
     const { data: updated, error: upErr } = await sb.from("articles").update({ status: "paid" })
       .in("id", priced.articleIds).eq("author_id", userId).select("id, title");

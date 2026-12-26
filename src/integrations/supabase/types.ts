@@ -686,6 +686,7 @@ export type Database = {
           review_report_paid: boolean
           review_report_paid_at: string | null
           review_report_url: string | null
+          server_page_count: number | null
           status: Database["public"]["Enums"]["article_status"] | null
           subject: string | null
           submission_date: string | null
@@ -784,6 +785,7 @@ export type Database = {
           review_report_paid?: boolean
           review_report_paid_at?: string | null
           review_report_url?: string | null
+          server_page_count?: number | null
           status?: Database["public"]["Enums"]["article_status"] | null
           subject?: string | null
           submission_date?: string | null
@@ -881,6 +883,7 @@ export type Database = {
           review_report_paid?: boolean
           review_report_paid_at?: string | null
           review_report_url?: string | null
+          server_page_count?: number | null
           status?: Database["public"]["Enums"]["article_status"] | null
           subject?: string | null
           submission_date?: string | null

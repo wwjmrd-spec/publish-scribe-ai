@@ -183,6 +183,20 @@
       "when": 1798314128513,
       "tag": "0025_plan_benefits_galley_inactivity",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798315087317,
+      "tag": "0026_server_page_count_for_plan_pricing",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798315156717,
+      "tag": "0027_server_page_count_reset_on_new_file",
+      "breakpoints": true
     }
   ]
 }

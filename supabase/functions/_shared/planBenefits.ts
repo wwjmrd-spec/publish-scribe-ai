@@ -29,6 +29,21 @@ export function feePageCount(a: {
 }
 
 /**
+ * Page count for plan benefits: needs the server-measured count (authors cannot
+ * write it) and is never lower than any other known count. Unknown → null.
+ */
+export function planPageCount(a: {
+  server_page_count?: number | null;
+  page_count?: number | null;
+  author_declared_page_count?: number | null;
+  detected_page_count?: number | null;
+}): number | null {
+  const server = Number(a.server_page_count);
+  if (!(Number.isFinite(server) && server > 0)) return null;
+  return Math.max(server, feePageCount(a) ?? 0);
+}
+
+/**
  * Decide the plan benefit for the next article and advance the running state.
  * Unknown page counts are treated as longer articles (never free as "short").
  * A short article beyond the monthly allowance is charged normally (null).
