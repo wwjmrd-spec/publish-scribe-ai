@@ -30,6 +30,7 @@ import {
   CollapsibleContent,
 } from '@/components/ui/collapsible';
 import { ArticleContentEditor } from '@/components/admin/ArticleContentEditor';
+import { publicationContent } from '../../../supabase/functions/_shared/finalVersion';
 import { downloadFormattedAsPdf, downloadFormattedAsDocx } from '@/lib/exportFormattedArticle';
 import { startPageFromRange } from '@/lib/uploadFormattedPdf';
 import { SimplePager } from '@/components/ui/SimplePager';
@@ -70,17 +71,16 @@ export default function AdminFormatting() {
   });
 
   const loadFormattedContent = async (articleId: string) => {
-    if (articleContents[articleId]) return articleContents[articleId];
     setContentLoadingId(articleId);
     try {
       const { data, error } = await supabase
         .from('articles')
-        .select('formatted_content, author_revision_html')
+        .select('formatted_content, author_revision_html, formatting_status, formatting_approved_at, author_revision_submitted_at')
         .eq('id', articleId)
         .abortSignal(queryTimeout())
         .maybeSingle();
       if (error) throw error;
-      const content = ((data as any)?.author_revision_html || (data as any)?.formatted_content || '') as string;
+      const content = publicationContent(data || {});
       if (!content) throw new Error('No formatted article content found. Please run Format first.');
       setArticleContents(prev => ({ ...prev, [articleId]: content }));
       return content;
@@ -141,7 +141,7 @@ export default function AdminFormatting() {
       pending: { icon: Clock, label: 'Not Formatted', variant: 'secondary' },
       formatting: { icon: RefreshCw, label: 'Formatting...', variant: 'default' },
       ready_for_review: { icon: Edit, label: 'Ready to Edit & Review', variant: 'destructive' },
-      approved: { icon: CheckCircle, label: 'Approved & Sent', variant: 'default' },
+      approved: { icon: CheckCircle, label: 'Final Version Approved', variant: 'default' },
       failed: { icon: XCircle, label: 'Failed', variant: 'destructive' },
     };
     const c = config[s] || config.pending;
@@ -185,7 +185,7 @@ export default function AdminFormatting() {
           <div className="min-w-0">
             <h1 className="font-display text-2xl sm:text-3xl font-bold">Article Formatting</h1>
             <p className="text-muted-foreground text-sm sm:text-base truncate">
-              AI-powered formatting → Edit like Word → Approve Final Version → Send Galley Proof
+              AI-powered formatting → Edit like Word → Approve Final Version → Publish to WWJMRD (galley proof optional)
             </p>
           </div>
         </div>

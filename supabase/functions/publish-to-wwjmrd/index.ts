@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildAuthors, buildReferences, computeMonthlyOrder } from "./wwjmrdPayload.ts";
+import { hasCurrentFinalApproval } from "../_shared/finalVersion.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -64,7 +65,7 @@ serve(async (req) => {
     const { data: article, error: artErr } = await admin
       .from("articles")
       .select(
-        "published_pdf_url, id, title, author_name, country, subject, abstract, reason_of_research, keywords, publication_year, volume, issue, page_number, published_link, galley_proof_pdf_url, formatted_document_url, status, wwjmrd_article_id, published_to_wwjmrd_at, author_id, author_affiliation, formatted_content, doi_number, doi_paid, include_author_emails, author_email"
+        "published_pdf_url, id, title, author_name, country, subject, abstract, reason_of_research, keywords, publication_year, volume, issue, page_number, published_link, galley_proof_pdf_url, formatted_document_url, formatting_status, formatting_approved_at, author_revision_submitted_at, status, wwjmrd_article_id, published_to_wwjmrd_at, author_id, author_affiliation, formatted_content, doi_number, doi_paid, include_author_emails, author_email"
       )
       .eq("id", articleId)
       .maybeSingle();
@@ -176,7 +177,11 @@ serve(async (req) => {
           400,
         );
       }
+      if (article.author_revision_submitted_at && !hasCurrentFinalApproval(article)) {
+        return json({ error: "The author submitted corrections after the last final approval. Re-approve Final Version before using the stored Cloud PDF." }, 400);
+      }
       const pdfPath = String(
+        (hasCurrentFinalApproval(article) && article.formatted_document_url) ||
         pubForm?.final_pdf_url || (article as any).galley_proof_pdf_url || (article as any).formatted_document_url || "",
       );
       if (/^https:\/\//i.test(pdfPath)) {
@@ -192,7 +197,7 @@ serve(async (req) => {
       }
       if (!pdfUrl) {
         return json(
-          { error: "The journal PDF upload failed and no stored galley proof or formatted PDF exists for this article. Generate the galley proof first." },
+          { error: "The journal PDF upload failed and no stored final PDF exists for this article. Approve Final Version in the formatting editor first." },
           400,
         );
       }

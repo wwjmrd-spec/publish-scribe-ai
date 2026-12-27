@@ -28,4 +28,13 @@ describe('journal PDF uploads', () => {
     expect(startPageFromRange('12')).toBe(12);
     expect(startPageFromRange(null)).toBe(1);
   });
+  it('publishes the approved editor version instead of an older author revision', async () => {
+    mocks.from.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: {
+      formatted_content: '<p>Approved final edits</p>', author_revision_html: '<p>Older author revision</p>',
+      formatting_status: 'approved', page_number: '12-13',
+    }, error: null }) });
+    mocks.invoke.mockResolvedValue({ error: null, data: { success: true, url: 'https://wwjmrd.com/pdf/final.pdf', fileName: 'final.pdf' } });
+    await uploadFormattedPdfToWwjmrd('article');
+    expect(mocks.pdf).toHaveBeenCalledWith('<p>Approved final edits</p>', expect.objectContaining({ startPage: 12 }));
+  });
 });

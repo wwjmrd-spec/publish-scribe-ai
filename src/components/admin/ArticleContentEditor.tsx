@@ -31,6 +31,7 @@ import { buildPagedFormattedArticleHtml, measureFormattedPageStarts, PAGE_MARK_A
 import { downloadFormattedAsPdf, downloadFormattedAsDocx, buildFormattedPdfBlob } from '@/lib/exportFormattedArticle';
 import { resolveEdgeFunctionError } from '@/lib/edgeFunctionError';
 import { saveFormattedArticle } from '@/lib/saveFormattedArticle';
+import { approveFinalVersion } from '@/lib/approveFinalVersion';
 import { UpdateAuthorDetailsDialog, type AuthorDetail } from '@/components/admin/UpdateAuthorDetailsDialog';
 import { convertMetafileImages } from '@/lib/metafileImages';
 
@@ -910,26 +911,21 @@ export function ArticleContentEditor({
     }
   };
 
-  /** Step 1 — approve the final formatted version. Does NOT notify the author. */
+  /** Approve and prepare the publication PDF. Sending an author proof is optional. */
   const handleApproveFinalVersion = async () => {
     if (saving || approving || sending) return;
     setApproving(true);
-    const tid = toast.loading('Approving final version…');
+    const tid = toast.loading('Preparing final publication version…');
     try {
       const content = getContent();
       const pageRange = computedPageRange();
-      await saveFormattedArticle(articleId, {
-          formatted_content: content,
-          formatting_status: 'approved',
-          formatting_approved_at: new Date().toISOString(),
-          page_number: pageRange,
-          issue: currentIssue,
-        });
+      await approveFinalVersion(articleId, content, pageRange, currentIssue);
       setSavedPageRange(pageRange);
       setFormattingApproved(true);
-      toast.success(`Final version approved (pages ${pageRange}). You can now send the galley proof.`, { id: tid });
+      toast.success(`Final version ready (pages ${pageRange}). You can now Publish to WWJMRD; sending a galley proof is optional.`, { id: tid });
       queryClient.invalidateQueries({ queryKey: ['admin-formatting-articles'] });
       queryClient.invalidateQueries({ queryKey: ['admin-article-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['publish-queue'] });
     } catch (err: any) {
       toast.error('Approve failed: ' + (err?.message || 'Unknown error'), { id: tid });
     } finally {

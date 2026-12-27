@@ -2,6 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { buildFormattedPdfBlob } from './exportFormattedArticle';
 import type { PaginationOptions } from './formattedArticlePagination';
 import { resolveEdgeFunctionError } from './edgeFunctionError';
+import { publicationContent } from '../../supabase/functions/_shared/finalVersion';
 
 async function blobToBase64(blob: Blob): Promise<string> {
   const buffer = await blob.arrayBuffer();
@@ -62,12 +63,12 @@ export async function uploadFormattedPdfToWwjmrd(
 ): Promise<{ url: string; fileName: string }> {
   const { data, error } = await supabase
     .from('articles')
-    .select('formatted_content, author_revision_html, page_number')
+    .select('formatted_content, author_revision_html, formatting_status, formatting_approved_at, author_revision_submitted_at, page_number')
     .eq('id', articleId)
     .maybeSingle();
   if (error) throw error;
 
-  const html = ((data as any)?.author_revision_html || (data as any)?.formatted_content || '') as string;
+  const html = publicationContent(data || {});
   if (!html) throw new Error('No formatted article content found. Format the article first.');
 
   // The journal PDF must carry the same page numbers as the approved final
