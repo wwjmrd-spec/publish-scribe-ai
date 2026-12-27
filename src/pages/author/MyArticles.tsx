@@ -36,7 +36,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
-import { WithdrawArticleDialog } from '@/components/articles/WithdrawArticleDialog';
+import { WithdrawArticleButton } from '@/components/articles/WithdrawArticleButton';
 import { GalleyProofReviewSection } from '@/components/articles/GalleyProofReviewSection';
 import { CopyrightFormSection } from '@/components/articles/CopyrightFormSection';
 import { ManageCoAuthorsDialog } from '@/components/articles/ManageCoAuthorsDialog';
@@ -56,7 +56,6 @@ export default function MyArticles() {
   const { subscription, isLoading: subLoading } = useSubscription();
   const { addItem, hasItem } = useCart();
   const [legacyDoiOpen, setLegacyDoiOpen] = React.useState(false);
-  const [withdrawArticle, setWithdrawArticle] = React.useState<any>(null);
   const [updatingManuscript, setUpdatingManuscript] = React.useState<string | null>(null);
   const [manageCoAuthorsFor, setManageCoAuthorsFor] = React.useState<any>(null);
   const [payReportDialog, setPayReportDialog] = React.useState<{ articleId: string; title: string; refNum: string; amount: number; currency: 'INR' | 'USD' } | null>(null);
@@ -349,6 +348,7 @@ export default function MyArticles() {
       return list.map((a: any) => ({ ...a, co_authors: coMap[a.id] || [] }));
     },
     enabled: !!user?.id,
+    refetchInterval: 15_000,
   });
 
   // Real download count from the review_report_downloads audit log
@@ -564,6 +564,7 @@ export default function MyArticles() {
                     </div>
                     <div className="flex items-center gap-2 flex-wrap sm:justify-end">
                       <AcceptanceLetterButton articleId={article.id} />
+                      <WithdrawArticleButton article={article} />
                       {(article as any).allow_author_edit === false && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-500/20 text-slate-300 border border-slate-500/30">
                           <Lock className="w-3 h-3" /> Locked
@@ -610,15 +611,6 @@ export default function MyArticles() {
           />
         );
       })()}
-
-      {withdrawArticle && (
-
-        <WithdrawArticleDialog
-          open={!!withdrawArticle}
-          onOpenChange={(open) => !open && setWithdrawArticle(null)}
-          article={withdrawArticle}
-        />
-      )}
 
       {manageCoAuthorsFor && (
         <ManageCoAuthorsDialog

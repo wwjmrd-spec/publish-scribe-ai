@@ -15,6 +15,7 @@ import { PayOptionsDialog } from '@/components/articles/PayOptionsDialog';
 import { DeleteCoAuthorButton } from '@/components/articles/DeleteCoAuthorButton';
 import { AcceptanceLetterButton } from '@/components/articles/AcceptanceLetterButton';
 import { ReplaceManuscriptDialog } from '@/components/articles/ReplaceManuscriptDialog';
+import { WithdrawArticleButton } from '@/components/articles/WithdrawArticleButton';
 
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -84,6 +85,7 @@ export default function AuthorArticleDetail() {
       return { ...(data as any), co_authors: co || [] };
     },
     enabled: !!articleId,
+    refetchInterval: 15_000,
   });
 
   const { data: profile } = useQuery({
@@ -346,7 +348,8 @@ export default function AuthorArticleDetail() {
                   {new Date(article.created_at).toLocaleString()}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <WithdrawArticleButton article={article} />
                 {locked && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-slate-500/20 text-slate-300 border border-slate-500/30">
                     <Lock className="w-3 h-3" /> Locked

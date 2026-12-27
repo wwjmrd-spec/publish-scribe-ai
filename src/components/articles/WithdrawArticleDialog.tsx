@@ -41,13 +41,20 @@ export function WithdrawArticleDialog({
     if (!user) return;
     setLoading(true);
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('articles')
         .update({ status: 'withdrawn' as any })
         .eq('id', article.id)
-        .eq('author_id', user.id);
+        .eq('author_id', user.id)
+        .eq('allow_withdrawal', true)
+        .neq('status', 'withdrawn')
+        .select('id')
+        .single();
 
-      if (error) throw error;
+      if (error || !data) throw error || new Error('Withdrawal permission is no longer enabled');
+      queryClient.invalidateQueries({ queryKey: ['my-articles'] });
+      queryClient.invalidateQueries({ queryKey: ['author-article', article.id] });
+      queryClient.invalidateQueries({ queryKey: ['pending-articles'] });
 
       // Send withdrawal notification via edge function
       await supabase.functions.invoke('send-email', {
@@ -82,7 +89,7 @@ export function WithdrawArticleDialog({
       onOpenChange(false);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to withdraw article');
+      toast.error('Could not withdraw article. Refresh and check that withdrawal is still enabled.');
     } finally {
       setLoading(false);
     }
