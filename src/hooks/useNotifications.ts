@@ -31,6 +31,7 @@ export function useNotifications() {
       return data as Notification[];
     },
     enabled: !!user?.id,
+    refetchInterval: 15_000,
   });
 
   const unreadCount = notifications.filter(n => !n.is_read).length;

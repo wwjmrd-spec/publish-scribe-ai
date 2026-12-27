@@ -197,6 +197,13 @@
       "when": 1798315156717,
       "tag": "0027_server_page_count_reset_on_new_file",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798361061781,
+      "tag": "0028_notify_admins_on_article_withdrawal",
+      "breakpoints": true
     }
   ]
 }
