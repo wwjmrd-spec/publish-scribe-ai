@@ -57,11 +57,32 @@ export function preserveManuscriptBlocks<T extends { kind: string }>(
   const isContactLine = (text: string, toks: string[]) => toks.length <= 30 &&
     (/\S+@\S+\.\S+/.test(text) || /^\W*corresponding author/.test(text));
 
+  const AFFILIATION = /\b(department|dept|faculty|universit\w*|institut\w*|college|school|laborator\w*|centre|center|hospital|academy|polytechnic|orcid)\b|\b\d{4}-\d{4}-\d{4}-\d{3}[\dx]\b/;
+  const matchable = (block: T) => ['paragraph', 'heading'].includes(block.kind);
+  // Position of the manuscript's own copy of the abstract. Once it is proven,
+  // the short lines above it are the manuscript's title block (names,
+  // departments, ORCID, e-mail) even when worded differently from the saved details.
+  const abstractAt = blocks.slice(0, 40).findIndex(block => {
+    if (!matchable(block)) return false;
+    const text = normalize(textOf(block)).replace(/^abstract\s*[:.\-–—]\s*/, '');
+    const whole = normalize(meta.abstract);
+    return !!text && (text === whole || (text.length > 40 && whole.startsWith(text + ' ')) || isAbstractText(tokens(text)));
+  });
+
   let front = true;
   let abstractDone = false;
   let keywordsDone = false;
   return blocks.filter((block, index) => {
-    if (!front || index >= 40 || !['paragraph', 'heading'].includes(block.kind)) {
+    if (index < abstractAt) {
+      if (!matchable(block)) return true;
+      const text = normalize(textOf(block));
+      const toks = tokens(text);
+      if (!text || fields.has(text) || fieldKeys.has(toks.join(' ')) || LABEL.test(text)) return !text;
+      if (isAuthorLine(toks)) return false;
+      if (isContactLine(text, toks)) return true;
+      return !(toks.length <= 45 && AFFILIATION.test(text));
+    }
+    if (!front || index >= 40 || !matchable(block)) {
       front = false;
       return true;
     }
