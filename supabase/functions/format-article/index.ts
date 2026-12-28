@@ -1251,7 +1251,7 @@ function generateEditorHtml(meta: ArticleMetadata, body: Block[], images: Map<st
   @media print { .ww-a4-page, .ww-body-page { page-break-after:always; break-after:page; } }
 </style>
 <div class="wwjmrd-article">
-  <section class="ww-a4-page ww-first-page" data-a4-page="first">
+  <section class="ww-a4-page ww-first-page" data-a4-page="first" data-cover-flow="true">
     <table style="width:100%;border-collapse:collapse;border-bottom:3px solid #1e3a8a;"><tr>
       <td style="padding:10px 24px 8px;vertical-align:middle;"><img src="/wwjmrd-logo.png" alt="WWJMRD" style="height:48px;width:auto;display:block;" /></td>
       <td style="padding:10px 24px 8px;vertical-align:middle;text-align:right;font-family:Arial,sans-serif;font-size:9px;color:#1e3a8a;line-height:1.5;"><div style="font-weight:bold;">E-ISSN: 2454-6615</div><div>www.wwjmrd.com</div></td>
@@ -1432,7 +1432,18 @@ serve(async (req) => {
         }
 
         // Match source front matter BEFORE translation and saved-author overrides.
-        const sourceMeta = { ...meta, authors: [...(meta.authors || [])], keywords: [...(meta.keywords || [])] };
+        // Include the names/affiliations saved with the article so a manuscript line
+        // that joins them differently is still recognised and printed only once.
+        const sourceMeta = {
+          ...meta,
+          authors: [
+            ...(meta.authors || []),
+            { name: article.author_name || article.profiles?.full_name || "", designation: article.author_affiliation || "" },
+            ...(coAuthorsRows ?? []).map((c: any) => ({ name: c?.name || "", designation: c?.affiliation || "" })),
+          ],
+          keywords: [...(meta.keywords || [])],
+          extraAbstracts: [article.abstract || ""],
+        };
 
         // Title and abstract must be in English in the formatted article.
         {

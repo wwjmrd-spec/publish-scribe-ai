@@ -15,13 +15,13 @@
 - Store acceptance letters as immutable server-generated PDFs with owner/admin read access and server-validated admin generation; downloads reuse get-document-url to prevent public document access.
 - Publish to WWJMRD with the journal-hosted PDF from a confirmed upload; only after an upload failure and explicit admin confirmation may publish-to-wwjmrd use a signed Cloud PDF link (allowCloudPdf), never silently.
 - Confirm journal PDF uploads from published_pdf_uploaded_at when the browser loses the reply, because large uploads can finish server-side after the client connection drops.
-- Reuse DeleteCoAuthorButton with saved-row confirmation and owner/admin RLS for co-author deletion so all views invalidate consistently and cascade certificate removal is explicit.
+- Delete co-authors only via DeleteCoAuthorButton (saved-row confirmation, owner/admin RLS) so views invalidate consistently.
 - Queue DOI-fee acceptance emails on the persisted free-status transition and claim each event server-side before sending so manual and automatic acceptance share retry-safe delivery.
-- Generate article status filter options from ARTICLE_STATUS_LABELS so every lifecycle state remains available.
+- Build article status filters from ARTICLE_STATUS_LABELS.
 
 - Preserve semantic inline scientific markup (`sub`, `sup`, and equation spans) throughout formatting, pagination, preview, and export because flattening paragraph text corrupts manuscripts.
 - Re-format requests explicitly bypass the completed-format idempotency guard, while automatic formatting remains idempotent to prevent duplicate jobs.
-- Record manual DOI payments through the admin-validated atomic database function, preserving article status, to prevent partial payment/assignment updates.
+- Record manual DOI payments via the admin-validated atomic database function, preserving article status.
 - Derive author DOI visibility with getAuthorDoiState so assigned numbers do not bypass payment and publication requirements.
 - Persist formatted manuscript writes through saveFormattedArticle with a dedicated deadline and saved-row confirmation because large HTML updates can exceed short dashboard request timeouts.
 - Link pre-paid Fast Track payments (including the optional DOI item) to the new article through claim_fast_track_payment, because the payment is made before the article row exists and authors cannot set doi_paid themselves.
@@ -39,7 +39,7 @@
 - Convert native Word OMML equations via supabase/functions/_shared/omml.ts ([[WWMATH:n]] tokens swapped into document.xml before mammoth, expanded to styled HTML at the end); preserve all post-reference sections in source order because mammoth drops OMML and reference cuts dropped appendix equations.
 - Paginate notification audience sources and store one unique-address delivery per broadcast; claim one bounded worker batch atomically and never auto-retry ambiguous sends, because response caps truncate audiences and lost replies risk duplicate mail.
 - Theme app emails through shared glassEmail with solid client fallbacks; only provider-confirmed delivery events may label an email bounced or delivered.
-- Preserve source body/reference order via manuscriptContent in formatting/pagination; remove only proven front-matter matches, never heading-based ranges.
+- Preserve source body/reference order via manuscriptContent; remove only proven front-matter matches, never heading ranges. Fill page-one blank space only via takeCoverFlow when the cover has data-cover-flow, so approved page numbers stay fixed.
 - Store login offers in the isolated author_login_offer setting with admin-only writes; display once per author login after existing dialogs.
 - Pro plan article pricing: only _shared/planBenefits.ts; zero totals via claim-plan-article.
 - Galley/inactive deadline rules: only _shared/deadlineRules.ts; never delete articles.

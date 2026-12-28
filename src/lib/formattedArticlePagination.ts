@@ -54,6 +54,8 @@ const pageCss = `
     .formatted-cover-main { flex: 1 1 auto; min-height: 0; overflow: hidden; }
     .formatted-cover-scale { transform-origin: top left; }
     .formatted-cover-bottom { flex: 0 0 auto; width: ${CONTENT_WIDTH_MM}mm; margin-top: 3mm; }
+    /* Body text continued in the blank space under the abstract box on page 1. */
+    .formatted-body-content.formatted-cover-flow { width: auto; height: auto; margin: 0; padding-top: 0; overflow: visible; }
     .formatted-cover-page .formatted-page-footer { flex: 0 0 auto; margin: 0; padding-top: 1mm; background: #fff; }
 
     .formatted-body-page { display: flex; flex-direction: column; }
@@ -437,6 +439,86 @@ function splitOversizedBlock(block: string, measure: HTMLElement, maxHeightPx: n
   return [block];
 }
 
+const coverLeftCell = (cover: ParentNode) =>
+  (cover.querySelector('.ww-abstract') || cover.querySelector('h1'))?.closest('td') as HTMLElement | null;
+
+/** Splits the cover into its upper block and the pinned bottom block heights. */
+function coverAvailableHeight(cover: HTMLElement, host: HTMLElement, showFirstPageNumber: boolean) {
+  const box = document.createElement('div');
+  box.style.cssText = `width:${CONTENT_WIDTH_MM}mm;`;
+  host.appendChild(box);
+  const clone = cover.cloneNode(true) as HTMLElement;
+  const bottom = clone.querySelector('.ww-cover-bottom') as HTMLElement | null;
+  let bottomPx = 0;
+  if (bottom) {
+    box.innerHTML = bottom.innerHTML;
+    bottomPx = box.scrollHeight;
+    bottom.remove();
+  }
+  box.innerHTML = clone.innerHTML;
+  const availablePx = CONTENT_HEIGHT_MM * MM_TO_PX - bottomPx - (bottom ? 3 * MM_TO_PX : 0)
+    - (showFirstPageNumber ? BODY_FOOTER_MM * MM_TO_PX : 0) - 4;
+  return { box, availablePx, hasBottom: !!bottom };
+}
+
+/**
+ * Moves as much leading body text as fits into the blank space below the
+ * abstract/keywords box of page 1 out of `blocks` and returns its HTML.
+ * Figures and tables are never placed there (the column is too narrow).
+ */
+function takeCoverFlow(firstPage: HTMLElement, blocks: string[], host: HTMLElement, showFirstPageNumber: boolean): string {
+  const { box, availablePx, hasBottom } = coverAvailableHeight(firstPage, host, showFirstPageNumber);
+  try {
+    const cell = coverLeftCell(box);
+    const last = cell?.lastElementChild as HTMLElement | null;
+    if (!hasBottom || !cell || !last) return '';
+    // When the side column is taller than the page the whole cover is scaled
+    // down, so the left column may use the side column's full height.
+    const limitPx = Math.max(availablePx, box.scrollHeight);
+    const style = getComputedStyle(cell);
+    const width = cell.clientWidth - parseFloat(style.paddingLeft || '0') - parseFloat(style.paddingRight || '0');
+    const usedPx = last.getBoundingClientRect().bottom - box.getBoundingClientRect().top;
+    // Keep the abstract box's own bottom gap plus the cell padding and a safety line.
+    const blankPx = limitPx - usedPx - 14 - parseFloat(style.paddingBottom || '0') - 6;
+    if (!(width > 150) || blankPx < 60) return '';
+
+    const measure = document.createElement('div');
+    measure.className = 'formatted-body-content formatted-cover-flow';
+    measure.style.cssText = `width:${width}px;font-size:10.8px;line-height:1.62;font-family:Georgia,'Times New Roman',serif;`;
+    host.appendChild(measure);
+    const fits = (html: string) => { measure.innerHTML = html; return measure.scrollHeight <= blankPx; };
+    const taken: string[] = [];
+    const isHeading = (html: string) => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html.trim();
+      const el = tpl.content.firstElementChild;
+      return !!el && isHeadingLikeElement(el);
+    };
+    while (blocks.length) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = blocks[0].trim();
+      const el = tpl.content.firstElementChild as HTMLElement | null;
+      if (!el || !/^(p|h[1-6])$/i.test(el.tagName) || el.querySelector('img, table, figure')) break;
+      if (fits(taken.join('') + blocks[0])) { taken.push(blocks.shift()!); continue; }
+      if (el.tagName.toLowerCase() === 'p' && !isHeadingLikeElement(el)) {
+        measure.innerHTML = taken.join('');
+        const remainingPx = blankPx - measure.scrollHeight;
+        if (remainingPx > 30) {
+          const { first, rest } = splitParagraphFirstFit(el, measure, remainingPx);
+          if (first && rest) { taken.push(first); blocks[0] = rest; }
+        }
+      }
+      break;
+    }
+    // A heading must stay with the text that follows it.
+    while (taken.length && isHeading(taken[taken.length - 1])) blocks.unshift(taken.pop()!);
+    measure.remove();
+    return taken.join('');
+  } finally {
+    box.remove();
+  }
+}
+
 export async function buildPagedFormattedArticleHtml(
   html: string,
   options: PaginationOptions = {},
@@ -475,6 +557,14 @@ export async function buildPagedFormattedArticleHtml(
   measureHost.appendChild(measure);
   document.body.appendChild(measureHost);
   await waitForImages(template.content);
+
+  // Blank space left under the abstract/keywords box on page 1 is filled with
+  // the start of the article body (outside the box); the rest flows to page 2.
+  // Only articles formatted with this layout (data-cover-flow) use it, so the
+  // page numbers of earlier approved versions never change.
+  const coverFlowHtml = firstPage?.getAttribute('data-cover-flow') === 'true'
+    ? takeCoverFlow(firstPage!, blocks, measureHost, options.showFirstPageNumber ?? true)
+    : '';
 
   const maxHeightPx = BODY_CONTENT_HEIGHT_MM * MM_TO_PX;
   // Leave a tiny safety margin so the last visible line never bleeds past the page footer.
@@ -647,6 +737,13 @@ export async function buildPagedFormattedArticleHtml(
 
     const bottomHtml = bottom ? bottom.innerHTML : '';
     if (bottom) bottom.remove();
+    const flowCell = coverFlowHtml ? coverLeftCell(cover) : null;
+    if (flowCell) {
+      const flow = cover.ownerDocument.createElement('div');
+      flow.className = 'formatted-body-content formatted-cover-flow';
+      flow.innerHTML = coverFlowHtml;
+      flowCell.appendChild(flow);
+    }
     const mainHtml = cover.innerHTML;
 
     // Measure both blocks at real A4 content width to decide whether the upper
@@ -731,14 +828,11 @@ export async function measureFormattedPageStarts(
   const printed = new Map<string, number>();
   const pageStarts: Array<PageStart | null> = [];
   for (const section of sections) {
-    if (section.classList.contains('formatted-cover-page')) {
-      pageStarts.push(null);
-      continue;
-    }
+    const isCover = section.classList.contains('formatted-cover-page');
     const content = section.querySelector('.formatted-body-content') || section;
     const first = content.querySelector(`[${PAGE_MARK_ATTR}]`);
     const key = first?.getAttribute(PAGE_MARK_ATTR);
-    pageStarts.push(key != null ? { pidx: Number(key), charOffset: printed.get(key) || 0 } : null);
+    pageStarts.push(!isCover && key != null ? { pidx: Number(key), charOffset: printed.get(key) || 0 } : null);
     content.querySelectorAll(`[${PAGE_MARK_ATTR}]`).forEach((el) => {
       const k = el.getAttribute(PAGE_MARK_ATTR)!;
       printed.set(k, (printed.get(k) || 0) + countVisibleChars(el));
