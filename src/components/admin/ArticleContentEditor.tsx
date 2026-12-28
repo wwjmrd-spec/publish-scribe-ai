@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
-import { buildPagedFormattedArticleHtml, measureFormattedPageStarts, PAGE_MARK_ATTR, type PageStartsMap } from '@/lib/formattedArticlePagination';
+import { buildPagedFormattedArticleHtml, measureFormattedPageStarts, removeDuplicateFrontMatter, PAGE_MARK_ATTR, type PageStartsMap } from '@/lib/formattedArticlePagination';
 import { downloadFormattedAsPdf, downloadFormattedAsDocx, buildFormattedPdfBlob } from '@/lib/exportFormattedArticle';
 import { resolveEdgeFunctionError } from '@/lib/edgeFunctionError';
 import { saveFormattedArticle } from '@/lib/saveFormattedArticle';
@@ -395,6 +395,10 @@ export function ArticleContentEditor({
       doc.open();
       doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${EDITOR_STYLES}</style></head><body contenteditable="true">${DOMPurify.sanitize(initialContent, { ADD_TAGS: ['math', 'semantics', 'annotation'], ADD_ATTR: ['contenteditable', 'data-latex', 'data-orcid', 'data-author-index', 'data-page'] })}</body></html>`);
       doc.close();
+      // Articles formatted earlier can still carry the manuscript's own copy of
+      // the authors/affiliations/abstract; show them once, as the PDF does.
+      const editorFlow = doc.body.querySelector('.ww-body-flow') as HTMLElement | null;
+      if (editorFlow) removeDuplicateFrontMatter(editorFlow, doc.body.querySelector('[data-a4-page="first"], .ww-first-page') as HTMLElement | null);
       void convertMetafileImages(doc.body);
 
       doc.body.addEventListener('click', (e) => {
