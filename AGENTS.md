@@ -15,7 +15,7 @@
 - Store acceptance letters as immutable server-generated PDFs with owner/admin read access and server-validated admin generation; downloads reuse get-document-url to prevent public document access.
 - Publish to WWJMRD with the journal-hosted PDF from a confirmed upload; only after an upload failure and explicit admin confirmation may publish-to-wwjmrd use a signed Cloud PDF link (allowCloudPdf), never silently.
 - Confirm journal PDF uploads from published_pdf_uploaded_at when the browser loses the reply, because large uploads can finish server-side after the client connection drops.
-- Delete co-authors only via DeleteCoAuthorButton (saved-row confirmation, owner/admin RLS) so views invalidate consistently.
+- Delete co-authors only via DeleteCoAuthorButton (saved-row confirmation, owner/admin RLS).
 - Queue DOI-fee acceptance emails on the persisted free-status transition and claim each event server-side before sending so manual and automatic acceptance share retry-safe delivery.
 - Build article status filters from ARTICLE_STATUS_LABELS.
 
