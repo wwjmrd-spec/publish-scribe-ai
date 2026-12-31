@@ -1,6 +1,7 @@
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { buildPagedFormattedArticleHtml, type PaginationOptions } from './formattedArticlePagination';
+import { materializeOrderedListMarkers } from './printedListMarkers';
 
 export type PdfBuildOptions = PaginationOptions & {
   onProgress?: (completedPages: number, totalPages: number) => void;
@@ -78,6 +79,7 @@ export async function buildFormattedPdfBlob(html: string, options: PdfBuildOptio
 
   makeImagesExportSafe(container);
   await Promise.all([waitForImages(container), waitForFonts()]);
+  materializeOrderedListMarkers(container);
 
   try {
     const pages = Array.from(container.querySelectorAll('.formatted-a4-page')) as HTMLElement[];

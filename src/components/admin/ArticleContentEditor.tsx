@@ -34,6 +34,7 @@ import { saveFormattedArticle } from '@/lib/saveFormattedArticle';
 import { approveFinalVersion } from '@/lib/approveFinalVersion';
 import { UpdateAuthorDetailsDialog, type AuthorDetail } from '@/components/admin/UpdateAuthorDetailsDialog';
 import { convertMetafileImages } from '@/lib/metafileImages';
+import { normalizeArticleCaptions } from '@/lib/articleCaptions';
 
 
 interface ArticleContentEditorProps {
@@ -395,6 +396,7 @@ export function ArticleContentEditor({
       doc.open();
       doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>${EDITOR_STYLES}</style></head><body contenteditable="true">${DOMPurify.sanitize(initialContent, { ADD_TAGS: ['math', 'semantics', 'annotation'], ADD_ATTR: ['contenteditable', 'data-latex', 'data-orcid', 'data-author-index', 'data-page'] })}</body></html>`);
       doc.close();
+      normalizeArticleCaptions(doc.body);
       // Articles formatted earlier can still carry the manuscript's own copy of
       // the authors/affiliations/abstract; show them once, as the PDF does.
       const editorFlow = doc.body.querySelector('.ww-body-flow') as HTMLElement | null;

@@ -1,4 +1,5 @@
 import { convertMetafileImages } from './metafileImages';
+import { normalizeArticleCaptions } from './articleCaptions';
 import { preserveManuscriptBlocks } from '../../supabase/functions/_shared/manuscriptContent';
 
 const A4_WIDTH_MM = 210;
@@ -302,23 +303,38 @@ function splitWordsIntoElements(el: HTMLElement, measure: HTMLElement, maxHeight
   return parts.length ? parts : [el.outerHTML];
 }
 
-function splitListIntoElements(el: HTMLElement, measure: HTMLElement, maxHeightPx: number) {
+export function splitListIntoElements(el: HTMLElement, measure: HTMLElement, maxHeightPx: number) {
   const items = Array.from(el.children).filter((child) => child.tagName.toLowerCase() === 'li') as HTMLElement[];
   if (items.length <= 1) return [el.outerHTML];
 
   const parts: string[] = [];
   let current: string[] = [];
+  const ordered = el.tagName.toLowerCase() === 'ol';
+  const step = el.hasAttribute('reversed') ? -1 : 1;
+  let number = el.hasAttribute('start') ? Number(el.getAttribute('start')) : (step === -1 ? items.length : 1);
+  const numbers = items.map(item => {
+    if (item.hasAttribute('value')) number = Number(item.getAttribute('value'));
+    const value = number;
+    number += step;
+    return value;
+  });
+  let offset = 0;
+  const listShell = (html: string[]) => {
+    const clone = el.cloneNode(false) as HTMLElement;
+    if (ordered) clone.setAttribute('start', String(numbers[offset]));
+    clone.innerHTML = html.join('');
+    return clone;
+  };
 
   for (const item of items) {
     const next = [...current, item.outerHTML];
-    const clone = el.cloneNode(false) as HTMLElement;
-    clone.innerHTML = next.join('');
+    const clone = listShell(next);
     measure.innerHTML = clone.outerHTML;
 
     if (measure.scrollHeight > maxHeightPx && current.length) {
-      const pageList = el.cloneNode(false) as HTMLElement;
-      pageList.innerHTML = current.join('');
+      const pageList = listShell(current);
       parts.push(pageList.outerHTML);
+      offset += current.length;
       current = [item.outerHTML];
     } else {
       current = next;
@@ -326,8 +342,7 @@ function splitListIntoElements(el: HTMLElement, measure: HTMLElement, maxHeightP
   }
 
   if (current.length) {
-    const pageList = el.cloneNode(false) as HTMLElement;
-    pageList.innerHTML = current.join('');
+    const pageList = listShell(current);
     parts.push(pageList.outerHTML);
   }
 
@@ -529,6 +544,7 @@ export async function buildPagedFormattedArticleHtml(
 
   const template = document.createElement('template');
   template.innerHTML = html;
+  normalizeArticleCaptions(template.content);
   absolutizeImages(template.content);
   await convertMetafileImages(template.content);
 
