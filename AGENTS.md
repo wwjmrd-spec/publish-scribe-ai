@@ -44,4 +44,4 @@
 - Pro plan article pricing: only _shared/planBenefits.ts; zero totals via claim-plan-article.
 - Deadline rules: only _shared/deadlineRules.ts; never delete articles.
 - Publish to WWJMRD only via WwjmrdPublishDialog.
-- Sub admins: admin role + sub_admin_permissions row; manage-sub-admin only; admin functions call subAdminGuard.
+- Sub admins: admin role + sub_admin_permissions row; manage-sub-admin only; functions call subAdminGuard.
