@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { aiChatCompletion, getAiGatewayConfig } from "../_shared/ai-gateway.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -34,6 +35,7 @@ serve(async (req) => {
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    { const subAdminDenied = await subAdminGuard(adminClient, user.id, corsHeaders, ["bug-reports"]); if (subAdminDenied) return subAdminDenied; }
     const { data: roleData } = await adminClient
       .from("user_roles")
       .select("role")

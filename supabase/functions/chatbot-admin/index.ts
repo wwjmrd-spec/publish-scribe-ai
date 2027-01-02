@@ -8,6 +8,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { embedText, toVectorLiteral } from "../_shared/embeddings.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -30,6 +31,7 @@ Deno.serve(async (req) => {
     const { data: roleRow } = await sb.from("user_roles")
       .select("role").eq("user_id", admin.id).eq("role", "admin").maybeSingle();
     if (!roleRow) return json({ error: "Admin access required" }, 403);
+    { const subAdminDenied = await subAdminGuard(sb, admin.id, corsHeaders, ["support-tickets", "chatbot-knowledge", "chatbot-faq", "chatbot-analytics", "chatbot-integrations"]); if (subAdminDenied) return subAdminDenied; }
 
     const body = await req.json();
     const action = body.action as string;

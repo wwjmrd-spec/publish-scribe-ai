@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 type SendGalleyProofBody = {
   action?: "prepare-upload" | "send";
   articleId?: string;
@@ -44,6 +45,7 @@ serve(async (req) => {
       .eq("user_id", userData.user.id)
       .maybeSingle();
     if (role?.role !== "admin") return json({ error: "Forbidden" }, 403);
+    { const subAdminDenied = await subAdminGuard(admin, userData.user.id, corsHeaders, ["galley-proofs", "formatting", "articles", "publish-queue"]); if (subAdminDenied) return subAdminDenied; }
 
     const body = (await req.json()) as SendGalleyProofBody;
     const articleId = body.articleId?.trim();

@@ -6,6 +6,7 @@ import { Buffer } from "node:buffer";
 import { Readable } from "node:stream";
 import tls from "node:tls";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 // Deno's Node TLS layer lacks a few methods basic-ftp calls after the FTPS
 // upgrade ("socket.getProtocol is not a function"). They are informational
 // (logging) or optional (TLS session reuse), so safe fallbacks suffice.
@@ -120,6 +121,7 @@ Deno.serve(async (req) => {
     const supabase = createClient(url, serviceKey);
     const { data: isAdmin, error: roleError } = await supabase.rpc("has_role", { _user_id: userData.user.id, _role: "admin" });
     if (roleError || !isAdmin) return json({ error: "Admin access required" }, 403);
+    { const subAdminDenied = await subAdminGuard(supabase, userData.user.id, corsHeaders, ["publish-queue", "articles", "formatting"]); if (subAdminDenied) return subAdminDenied; }
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: "A valid article ID and PDF (maximum 30 MB) are required" }, 400);
     const { articleId, pdfBase64 } = parsed.data;

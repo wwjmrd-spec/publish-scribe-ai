@@ -63,6 +63,7 @@ import AdminEmailKB from "./pages/admin/AdminEmailKB";
 import AdminEmailFAQ from "./pages/admin/AdminEmailFAQ";
 import AdminEmailAssistantSettings from "./pages/admin/AdminEmailAssistantSettings";
 import AdminEmailPreferences from "./pages/admin/AdminEmailPreferences";
+import AdminSubAdmins from "./pages/admin/AdminSubAdmins";
 import EmailPreferences from "./pages/author/EmailPreferences";
 import Unsubscribe from "./pages/Unsubscribe";
 import NotFound from "./pages/NotFound";
@@ -219,6 +220,8 @@ const App = () => (
             <Route path="/admin/email-preferences" element={<ProtectedRoute allowedRoles={['admin']}><AdminEmailPreferences /></ProtectedRoute>} />
             
             
+            <Route path="/admin/sub-admins" element={<ProtectedRoute allowedRoles={['admin']}><AdminSubAdmins /></ProtectedRoute>} />
+
             {/* Admin Routes */}
             <Route 
               path="/admin" 

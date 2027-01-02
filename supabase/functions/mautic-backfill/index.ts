@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -84,6 +85,7 @@ serve(async (req) => {
         status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+    { const subAdminDenied = await subAdminGuard(supabase, userData.user.id, corsHeaders, ["settings", "authors"]); if (subAdminDenied) return subAdminDenied; }
     const { data: roleRow } = await supabase
       .from('user_roles').select('role').eq('user_id', userData.user.id).eq('role', 'admin').maybeSingle();
     if (!roleRow) {

@@ -6,6 +6,7 @@ import { z } from 'npm:zod@3';
 import { collectPages, uniqueEmailTargets } from '../_shared/broadcast.ts';
 import { safeEmailUrl } from '../_shared/glassEmail.ts';
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const Schema = z.object({
   title: z.string().trim().min(1).max(500), message: z.string().trim().min(1).max(30000),
   type: z.enum(['info','success','warning','reward']).default('info'), link: z.string().max(2000).nullish(),
@@ -30,6 +31,7 @@ serve(async req => {
       if (!user) return reply({error:'Unauthorized'},401);
       const {data:role} = await admin.from('user_roles').select('role').eq('user_id',user.id).eq('role','admin').maybeSingle();
       if (!role) return reply({error:'Admin access required'},403);
+      { const subAdminDenied = await subAdminGuard(admin, user.id, corsHeaders, ["notifications"]); if (subAdminDenied) return subAdminDenied; }
       creator = user.id;
     }
     const parsed = Schema.safeParse(await req.json());

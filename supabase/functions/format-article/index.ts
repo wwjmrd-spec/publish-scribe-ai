@@ -9,6 +9,7 @@ import { tokenizeOmml, expandMathTokens, mathTokensToText } from "../_shared/omm
 import { preserveManuscriptBlocks } from "../_shared/manuscriptContent.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { jsPDF } from "npm:jspdf@2.5.2";
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 import {
   Document,
   Packer,
@@ -1338,6 +1339,7 @@ serve(async (req) => {
         .eq("user_id", userId)
         .single();
       if (roleData?.role !== "admin") return jsonResponse({ error: "Admin access required" }, 403);
+      { const subAdminDenied = await subAdminGuard(supabase, userId, corsHeaders, ["formatting", "articles", "galley-proofs", "publish-queue"]); if (subAdminDenied) return subAdminDenied; }
     }
 
     const requestBody = await req.json().catch(() => ({}));

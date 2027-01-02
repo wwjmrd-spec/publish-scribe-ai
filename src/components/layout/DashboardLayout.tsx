@@ -35,7 +35,9 @@ import {
   ListOrdered,
   Share2,
   Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
+import { canAccessAdminPath, SUB_ADMINS_PATH } from '@/lib/adminAccess';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { GuidedTour } from '@/components/onboarding/GuidedTour';
 import { HelpButton } from '@/components/help/HelpButton';
@@ -106,6 +108,7 @@ const adminNavItems: NavItem[] = [
 
   { label: 'Payment Activity', href: '/admin/payment-activity', icon: ShoppingCart },
   { label: 'Bug Reports', href: '/admin/bug-reports', icon: Bug },
+  { label: 'Sub Admins', href: SUB_ADMINS_PATH, icon: ShieldCheck },
   { label: 'Profile', href: '/admin/profile', icon: UserCircle },
 ];
 
@@ -115,7 +118,7 @@ interface DashboardLayoutProps {
 }
 
 export function DashboardLayout({ children, type }: DashboardLayoutProps) {
-  const { signOut, user } = useAuth();
+  const { signOut, user, adminAccess } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -183,7 +186,14 @@ export function DashboardLayout({ children, type }: DashboardLayoutProps) {
     }
   };
 
-  const navItems = type === 'admin' ? adminNavItems : authorNavItems;
+  // Sub admins see only the tabs the main admin gave them.
+  const navItems = type === 'admin'
+    ? adminNavItems.filter((item) =>
+        adminAccess?.isSubAdmin
+          ? item.href !== SUB_ADMINS_PATH && canAccessAdminPath(adminAccess, item.href)
+          : true)
+    : authorNavItems;
+  const viewOnly = type === 'admin' && adminAccess?.isSubAdmin === true && !adminAccess.canEdit;
 
   // Ask "How did you hear about us?" once per author, right after login.
   const { answered, isLoading: discoveryLoading } = useDiscoveryAnswer();
@@ -381,6 +391,11 @@ export function DashboardLayout({ children, type }: DashboardLayoutProps) {
           </motion.div>
         )}
         <div className="p-4 sm:p-6 lg:p-8">
+          {viewOnly && (
+            <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-300">
+              View only — your account cannot save changes.
+            </div>
+          )}
           {children}
         </div>
       </main>

@@ -1,12 +1,16 @@
 import { createContext } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 
+import type { AdminAccess } from '@/lib/adminAccess';
+
 export type UserRole = 'author' | 'admin' | null;
 
 export interface AuthContextType {
   user: User | null;
   session: Session | null;
   userRole: UserRole;
+  /** Set for admin accounts: sub admins carry their tab list and view-only flag. */
+  adminAccess: AdminAccess | null;
   isIndian: boolean;
   loading: boolean;
   signUp: (email: string, password: string, fullName: string, country: string, affiliation: string, captchaToken: string) => Promise<{ error: Error | null }>;

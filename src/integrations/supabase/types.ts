@@ -2601,6 +2601,34 @@ export type Database = {
         }
         Relationships: []
       }
+      sub_admin_permissions: {
+        Row: {
+          allowed_tabs: string[]
+          can_edit: boolean
+          created_at: string
+          created_by: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_tabs?: string[]
+          can_edit?: boolean
+          created_at?: string
+          created_by?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          allowed_tabs?: string[]
+          can_edit?: boolean
+          created_at?: string
+          created_by?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       support_tickets: {
         Row: {
           ai_confidence: number | null
@@ -3032,6 +3060,8 @@ export type Database = {
         Args: { _author_id: string; _category: string }
         Returns: boolean
       }
+      is_full_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_sub_admin: { Args: { _user_id: string }; Returns: boolean }
       is_two_page_free_enabled: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -3086,6 +3116,23 @@ export type Database = {
           similarity: number
         }[]
       }
+      payment_activity_without_amounts: {
+        Args: { _event_type?: string }
+        Returns: {
+          article_id: string
+          article_reference: string
+          article_title: string
+          created_at: string
+          event_type: string
+          id: string
+          paid: boolean
+          payment_gateway: string
+          product_type: string
+          user_email: string
+          user_id: string
+          user_name: string
+        }[]
+      }
       record_manual_doi_payment: {
         Args: {
           p_amount: number
@@ -3121,6 +3168,11 @@ export type Database = {
       set_fee_promise: {
         Args: { p_article_id: string; p_date: string }
         Returns: undefined
+      }
+      sub_admin_allows: { Args: { _tabs: string[] }; Returns: boolean }
+      sub_admin_can_write: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       verify_cron_secret: { Args: { p_secret: string }; Returns: boolean }
     }

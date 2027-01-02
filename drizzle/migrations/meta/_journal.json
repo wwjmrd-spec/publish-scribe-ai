@@ -204,6 +204,20 @@
       "when": 1798361061781,
       "tag": "0028_notify_admins_on_article_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798900029705,
+      "tag": "0029_sub_admin_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798900437046,
+      "tag": "0030_sub_admin_tab_read_limits",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { z } from 'npm:zod@3';
 import { jsPDF } from 'npm:jspdf@2.5.2';
 import { renderAcceptanceLetter } from '../_shared/acceptanceLetterPdf.ts';
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 });
@@ -25,6 +26,7 @@ Deno.serve(async (req) => {
     const db = createClient(url, service);
     const { data: isAdmin, error: roleError } = await db.rpc('has_role', { _user_id: userData.user.id, _role: 'admin' });
     if (roleError || !isAdmin) return json({ error: 'Admin access required' }, 403);
+    { const subAdminDenied = await subAdminGuard(db, userData.user.id, corsHeaders, ["articles"]); if (subAdminDenied) return subAdminDenied; }
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: 'A valid article ID is required' }, 400);
     const { articleId } = parsed.data;

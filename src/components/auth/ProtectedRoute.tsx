@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoadingScreen } from '@/components/ui/GlassSpinner';
+import { canAccessAdminPath, firstAllowedAdminPath, SUB_ADMINS_PATH } from '@/lib/adminAccess';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -9,7 +10,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
-  const { user, userRole, loading } = useAuth();
+  const { user, userRole, adminAccess, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -32,6 +33,19 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
       return <Navigate to="/admin" replace />;
     }
     return <Navigate to="/author" replace />;
+  }
+
+  // Admin pages wait for the role, so a sub admin never sees a closed tab flash.
+  const isAdminPage = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  if (isAdminPage && allowedRoles?.includes('admin')) {
+    if (!userRole) return <LoadingScreen />;
+    if (adminAccess?.isSubAdmin) {
+      const closed = location.pathname.startsWith(SUB_ADMINS_PATH) || !canAccessAdminPath(adminAccess, location.pathname);
+      if (closed) {
+        const target = firstAllowedAdminPath(adminAccess);
+        if (target !== location.pathname) return <Navigate to={target} replace />;
+      }
+    }
   }
 
   return <>{children}</>;

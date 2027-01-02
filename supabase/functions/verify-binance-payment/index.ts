@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
@@ -123,6 +124,7 @@ serve(async (req) => {
     // ACTION: admin_verify — admin confirms the payment
     if (action === 'admin_verify') {
       // Check admin role
+      { const subAdminDenied = await subAdminGuard(serviceClient, userId, corsHeaders, ["usdt-payments"]); if (subAdminDenied) return subAdminDenied; }
       const { data: roleData } = await serviceClient
         .from('user_roles')
         .select('role')
@@ -344,6 +346,7 @@ serve(async (req) => {
 
     // ACTION: admin_reject — admin rejects the payment
     if (action === 'admin_reject') {
+      { const subAdminDenied = await subAdminGuard(serviceClient, userId, corsHeaders, ["usdt-payments"]); if (subAdminDenied) return subAdminDenied; }
       const { data: roleData } = await serviceClient
         .from('user_roles')
         .select('role')

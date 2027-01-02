@@ -59,3 +59,6 @@
 - [x] Galley proof daily reminders, author deadline extension, automatic approval at the deadline.
 - [x] Publish to WWJMRD: page-number check with carry-forward from the last published article of the month.
 - [x] Publish popup pre-filled with publication details and abstract-page link.
+
+- [x] Sub admins: create in admin panel, per-tab access and view-only option; database rules tested in a cancelled transaction, pages checked with a simulated sub admin. No real sub admin created yet.
+- [x] Payment Activity: sub admins see Paid / Not paid only; main admin sees both.

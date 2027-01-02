@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { jsPDF } from "npm:jspdf@2.5.2";
 import { encode as base64Encode } from "https://deno.land/std@0.168.0/encoding/base64.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
@@ -331,6 +332,7 @@ serve(async (req) => {
     // Service role client for data operations
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    { const subAdminDenied = await subAdminGuard(supabase, userId, corsHeaders, ["articles", "publish-queue"]); if (subAdminDenied) return subAdminDenied; }
     // Check if user is admin
     const { data: roleData } = await supabase
       .from("user_roles")

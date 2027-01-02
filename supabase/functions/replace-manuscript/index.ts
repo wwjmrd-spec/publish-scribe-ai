@@ -7,6 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
 import { canReplaceManuscript, isFormattingDone, revokesAuthorPermission } from "../_shared/manuscriptReplace.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -61,6 +62,7 @@ Deno.serve(async (req) => {
     const { data: roleRow } = await sb
       .from("user_roles").select("role").eq("user_id", userId).eq("role", "admin").maybeSingle();
     const isAdmin = !!roleRow;
+    { const subAdminDenied = await subAdminGuard(sb, userId, corsHeaders, ["articles", "formatting"]); if (subAdminDenied) return subAdminDenied; }
 
     const form = await req.formData();
     const file = form.get("file");

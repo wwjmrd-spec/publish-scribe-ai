@@ -104,3 +104,6 @@ verify_jwt = false
 
 [functions.suggest-title-terms]
 verify_jwt = false
+
+[functions.manage-sub-admin]
+verify_jwt = false

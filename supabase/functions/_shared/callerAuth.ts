@@ -32,7 +32,13 @@ export async function authorizeCaller(
   if (userError || !userId) return null;
 
   const { data: isAdmin } = await serviceClient.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (isAdmin === true) return { kind: "admin", userId };
+  if (isAdmin === true) {
+    // View-only sub admins may not run admin actions (fails closed on errors).
+    const { data: perms, error: permsError } = await serviceClient
+      .from("sub_admin_permissions").select("can_edit").eq("user_id", userId).maybeSingle();
+    if (permsError || (perms && perms.can_edit !== true)) return null;
+    return { kind: "admin", userId };
+  }
   return opts.allowUser ? { kind: "user", userId } : null;
 }
 

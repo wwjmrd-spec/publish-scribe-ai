@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildAuthors, buildReferences, computeMonthlyOrder } from "./wwjmrdPayload.ts";
 import { hasCurrentFinalApproval } from "../_shared/finalVersion.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -55,6 +56,7 @@ serve(async (req) => {
       .eq("user_id", userData.user.id)
       .maybeSingle();
     if (role?.role !== "admin") return json({ error: "Forbidden" }, 403);
+    { const subAdminDenied = await subAdminGuard(admin, userData.user.id, corsHeaders, ["publish-queue", "articles"]); if (subAdminDenied) return subAdminDenied; }
 
     const { articleId, mode, allowCloudPdf: rawAllowCloud } = await req.json().catch(() => ({}));
     if (!articleId) return json({ error: "articleId is required" }, 400);

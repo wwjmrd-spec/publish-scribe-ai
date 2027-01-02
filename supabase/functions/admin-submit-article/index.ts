@@ -4,6 +4,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -58,6 +59,7 @@ serve(async (req) => {
     const sb = createClient(url, serviceKey);
     const { data: roleRow } = await sb.from("user_roles").select("role").eq("user_id", userData.user.id).eq("role", "admin").maybeSingle();
     if (!roleRow) return json({ error: "Forbidden" }, 403);
+    { const subAdminDenied = await subAdminGuard(sb, userData.user.id, corsHeaders, ["submit-for-author"]); if (subAdminDenied) return subAdminDenied; }
 
     const form = await req.formData();
     const file = form.get("file");

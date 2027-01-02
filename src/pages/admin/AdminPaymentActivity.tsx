@@ -25,6 +25,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { format } from 'date-fns';
 import { Eye, CreditCard, ShoppingCart, Search, RefreshCw } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useAuth } from '@/contexts/AuthContext';
+import { paidStatusFor, type SuccessfulPayment } from '@/lib/paymentPaidStatus';
 
 const EVENT_LABELS: Record<string, { label: string; color: string; icon: React.ElementType }> = {
   cart_visit: { label: 'Visited Cart', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30', icon: ShoppingCart },
@@ -35,10 +37,21 @@ const EVENT_LABELS: Record<string, { label: string; color: string; icon: React.E
 export default function AdminPaymentActivity() {
   const [search, setSearch] = useState('');
   const [eventFilter, setEventFilter] = useState<string>('all');
+  const { adminAccess } = useAuth();
+  // The main admin sees amounts; sub admins see only Paid / Not paid.
+  const hideAmounts = adminAccess?.isSubAdmin === true;
 
   const { data: activities, isLoading, refetch } = useQuery({
-    queryKey: ['admin-payment-activity', eventFilter],
+    queryKey: ['admin-payment-activity', eventFilter, hideAmounts],
     queryFn: async () => {
+      if (hideAmounts) {
+        // Sub admins get a server-built list with no amounts, only paid or not.
+        const { data, error } = await supabase.rpc('payment_activity_without_amounts', {
+          _event_type: eventFilter === 'all' ? null : eventFilter,
+        });
+        if (error) throw error;
+        return (data ?? []) as any[];
+      }
       let query = supabase
         .from('payment_activity')
         .select('*')
@@ -51,7 +64,35 @@ export default function AdminPaymentActivity() {
 
       const { data, error } = await query;
       if (error) throw error;
-      return data;
+      return data as any[];
+    },
+  });
+
+  const userIds = React.useMemo(
+    () => [...new Set((activities ?? []).filter((a) => a.event_type !== 'cart_visit').map((a) => a.user_id))].sort(),
+    [activities],
+  );
+  const { data: successfulPayments } = useQuery({
+    queryKey: ['admin-payment-activity-paid', userIds],
+    enabled: userIds.length > 0 && !hideAmounts,
+    queryFn: async () => {
+      const rows: SuccessfulPayment[] = [];
+      for (let i = 0; i < userIds.length; i += 50) {
+        const chunk = userIds.slice(i, i + 50);
+        for (let from = 0; ; from += 500) {
+          const { data, error } = await supabase
+            .from('payments')
+            .select('id, user_id, article_ids, payment_items, created_at')
+            .eq('payment_status', 'success')
+            .in('user_id', chunk)
+            .order('id')
+            .range(from, from + 499);
+          if (error) throw error;
+          rows.push(...((data ?? []) as SuccessfulPayment[]));
+          if (!data || data.length < 500) break;
+        }
+      }
+      return rows;
     },
   });
 
@@ -146,7 +187,8 @@ export default function AdminPaymentActivity() {
                     <TableHead>Product</TableHead>
                     <TableHead>Article</TableHead>
                     <TableHead>Gateway</TableHead>
-                    <TableHead>Amount</TableHead>
+                    <TableHead>Paid</TableHead>
+                    {!hideAmounts && <TableHead>Amount</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -178,9 +220,21 @@ export default function AdminPaymentActivity() {
                           ) : '—'}
                         </TableCell>
                         <TableCell className="text-sm">{a.payment_gateway || '—'}</TableCell>
-                        <TableCell className="text-sm font-medium">
-                          {a.amount ? `${a.currency === 'INR' ? '₹' : a.currency === 'USDT' ? '₮' : '$'}${a.amount}` : '—'}
+                        <TableCell>
+                          {(() => {
+                            if (!hideAmounts && !successfulPayments) return <span className="text-xs text-muted-foreground">…</span>;
+                            const status = hideAmounts
+                              ? (a.paid == null ? 'n/a' : a.paid ? 'paid' : 'not_paid')
+                              : paidStatusFor(a, successfulPayments!);
+                            if (status === 'n/a') return '—';
+                            return status === 'paid'
+                              ? <Badge variant="outline" className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30">Paid</Badge>
+                              : <Badge variant="outline" className="bg-rose-500/20 text-rose-400 border-rose-500/30">Not paid</Badge>;
+                          })()}
                         </TableCell>
+                        {!hideAmounts && <TableCell className="text-sm font-medium">
+                          {a.amount ? `${a.currency === 'INR' ? '₹' : a.currency === 'USDT' ? '₮' : '$'}${a.amount}` : '—'}
+                        </TableCell>}
                       </TableRow>
                     );
                   })}

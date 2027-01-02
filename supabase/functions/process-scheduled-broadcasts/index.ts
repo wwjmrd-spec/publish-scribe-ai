@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.108.2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2.108.2/cors";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -30,6 +31,7 @@ serve(async (req) => {
       });
     }
     const adminCheck = createClient(supabaseUrl, serviceKey);
+    { const subAdminDenied = await subAdminGuard(adminCheck, user.id, corsHeaders, ["notifications"]); if (subAdminDenied) return subAdminDenied; }
     const { data: roleRow } = await adminCheck
       .from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
     if (!roleRow) {

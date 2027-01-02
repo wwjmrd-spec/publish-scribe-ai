@@ -4,6 +4,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2.108.2/cors";
 import { Resend } from "npm:resend@4.0.0";
 import { wrapGlassEmail, applyGlassTheme } from "../_shared/glassEmail.ts";
 
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 function getEmailErrorGuidance(message: string, provider?: string) {
@@ -1386,6 +1387,7 @@ const handler = async (req: Request): Promise<Response> => {
           .eq("role", "admin")
           .maybeSingle();
         callerIsAdmin = !!roleRow;
+        { const subAdminDenied = await subAdminGuard(admin, callerUserId, corsHeaders); if (subAdminDenied) return subAdminDenied; }
       } catch (_) { /* ignore */ }
       console.log("Email request authenticated for user:", callerUserId, "admin:", callerIsAdmin);
     } else {

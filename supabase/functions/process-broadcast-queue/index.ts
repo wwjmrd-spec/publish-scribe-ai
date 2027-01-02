@@ -5,6 +5,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2.108.2/cors';
 import { z } from 'npm:zod@3';
 import { buildBroadcastEmail } from '../_shared/glassEmail.ts';
 import { providerDeliveryStatus, collectPages } from '../_shared/broadcast.ts';
+import { subAdminGuard } from "../_shared/subAdminGuard.ts";
 const reply = (body: unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
 serve(async req=>{
   if(req.method==='OPTIONS') return new Response('ok',{headers:corsHeaders});
@@ -18,6 +19,7 @@ serve(async req=>{
       const auth=createClient(url,anon,{global:{headers:{Authorization:`Bearer ${token}`}}}); const {data:{user}}=await auth.auth.getUser();
       if(!user) return reply({error:'Unauthorized'},401);
       const {data:role}=await admin.from('user_roles').select('role').eq('user_id',user.id).eq('role','admin').maybeSingle(); if(!role) return reply({error:'Admin access required'},403);
+      { const subAdminDenied = await subAdminGuard(admin, user.id, corsHeaders, ["notifications"]); if (subAdminDenied) return subAdminDenied; }
     }
     const parsed=z.object({refresh:z.boolean().optional(),run_id:z.string().uuid().optional()}).strict().safeParse(await req.json());
     if(!parsed.success) return reply({error:'Invalid request'},400);

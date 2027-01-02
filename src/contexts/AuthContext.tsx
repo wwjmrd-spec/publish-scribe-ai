@@ -3,11 +3,13 @@ import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { useMauticSync } from '@/hooks/useMautic';
 import { AuthContext, type UserRole } from './authState';
+import type { AdminAccess } from '@/lib/adminAccess';
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [userRole, setUserRole] = useState<UserRole>(null);
+  const [adminAccess, setAdminAccess] = useState<AdminAccess | null>(null);
   const [isIndian, setIsIndian] = useState(false);
   const [loading, setLoading] = useState(true);
   const { syncContact, addToSegment } = useMauticSync();
@@ -20,8 +22,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .maybeSingle();
     
     if (data) {
+      if (data.role === 'admin') {
+        // A sub admin has a permissions row; the main admin has none.
+        const { data: perms, error: permsError } = await supabase
+          .from('sub_admin_permissions')
+          .select('allowed_tabs, can_edit')
+          .eq('user_id', userId)
+          .maybeSingle();
+        setAdminAccess(
+          permsError
+            // Fail closed: if permissions cannot be read, open no tabs.
+            ? { isSubAdmin: true, allowedTabs: [], canEdit: false }
+            : perms
+              ? { isSubAdmin: true, allowedTabs: perms.allowed_tabs ?? [], canEdit: perms.can_edit === true }
+              : { isSubAdmin: false, allowedTabs: [], canEdit: true },
+        );
+      } else {
+        setAdminAccess(null);
+      }
       setUserRole(data.role as UserRole);
     } else {
+      setAdminAccess(null);
       // Default to author if no role found
       setUserRole('author');
     }
@@ -70,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }, 0);
         } else {
           setUserRole(null);
+          setAdminAccess(null);
           setIsIndian(false);
         }
         setLoading(false);
@@ -143,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setSession(null);
     setUserRole(null);
+    setAdminAccess(null);
     setIsIndian(false);
   };
 
@@ -151,6 +174,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       session,
       userRole,
+      adminAccess,
       isIndian,
       loading,
       signUp,
