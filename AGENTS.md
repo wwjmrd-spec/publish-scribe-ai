@@ -40,8 +40,8 @@
 - Paginate notification audience sources and store one unique-address delivery per broadcast; claim one bounded worker batch atomically and never auto-retry ambiguous sends, because response caps truncate audiences and lost replies risk duplicate mail.
 - Theme app emails through shared glassEmail with solid client fallbacks; only provider-confirmed delivery events may label an email bounced or delivered.
 - Preserve source body/reference order via manuscriptContent; remove only proven front-matter matches, never heading ranges. Fill page-one blank space only via takeCoverFlow when the cover has data-cover-flow, so approved page numbers stay fixed.
-- Login offers: author_login_offer setting, admin-only writes, once per login.
+- Login offers: author_login_offer setting, admin-only writes.
 - Pro plan article pricing: only _shared/planBenefits.ts; zero totals via claim-plan-article.
 - Deadline rules: only _shared/deadlineRules.ts; never delete articles.
 - Publish to WWJMRD only via WwjmrdPublishDialog.
-- Sub admins: admin role + sub_admin_permissions row; manage via manage-sub-admin; admin functions call subAdminGuard.
+- Sub admins: admin role + sub_admin_permissions row; manage-sub-admin only; admin functions call subAdminGuard.
